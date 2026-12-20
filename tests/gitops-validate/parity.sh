@@ -102,17 +102,29 @@ fi
 
 if wanted checkov; then
   prepare checkov kustomize
+  printf '  - configmap.yaml\n' >>"$workspace/$directory/kustomization.yaml"
+  cat >"$workspace/$directory/configmap.yaml" <<'YAML'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: settings
+data:
+  example: '{{ .Values.image }}'
+YAML
+
   replay checkov-default
   expect_result checkov-default success
   jq -e '.outputs.findings == "true"' "$work/checkov-default.json" >/dev/null ||
     err "checkov-default : le workflow ne signale aucun constat"
-  if ! grep -F 'CKV_K8S_21' "$log" >/dev/null || ! grep -F 'rendered-reader' "$log" >/dev/null; then
+  if ! grep -E 'CKV_K8S_21.*Role\.default\.rendered-reader' "$log" >/dev/null; then
     cat "$log" >&2
     err "checkov-default : le constat de namespace du Role rendu est absent"
   fi
 
   replay checkov-blocking true
   expect_result checkov-blocking failure
+  jq -e '.outputs.findings == "true"' "$work/checkov-blocking.json" >/dev/null ||
+    err "checkov-blocking : le workflow ne signale aucun constat"
 
   printf '\nnamespace: demo\n' >>"$workspace/$directory/kustomization.yaml"
   replay checkov-clean true
@@ -122,8 +134,8 @@ if wanted checkov; then
 
   UV_OFFLINE=true UV_NO_CACHE=true replay checkov-unavailable
   expect_result checkov-unavailable failure
-  jq -e '.outputs.findings != "true"' "$work/checkov-unavailable.json" >/dev/null ||
-    err "checkov-unavailable : une panne d’installation est comptée comme un constat"
+  jq -e '(.outputs.findings // "") == ""' "$work/checkov-unavailable.json" >/dev/null ||
+    err "checkov-unavailable : une panne d’installation produit un verdict de scan"
 fi
 
 exit "$fail"

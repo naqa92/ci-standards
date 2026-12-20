@@ -54,9 +54,8 @@ for f in .github/workflows/*.yml; do
   fi
   source_step() { yq "$steps[] | $1" "$implementation"; }
   if [ "$name" = gitops-validate ]; then
-    # Le rejeu distingue un constat Checkov d’un échec technique ; le statut d’une étape ne suffit pas.
-    inst=$(source_step 'select((.name // "") | test("(?i)install|setup")) | select(.continue-on-error != true) | .name')
-    [ -n "$inst" ] || err "$f : aucune installation d’outil bloquante"
+    inst=$(source_step 'select(.uses == "$/.github/actions/gitops-checkov-install") | select((.continue-on-error // false) == false) | .uses')
+    [ -n "$inst" ] || err "$f : le workflow ne requiert pas l’action d’installation de Checkov"
     continue
   fi
   [ -n "$(source_step 'select(.continue-on-error == true) | .name')" ] || err "$f : aucune étape de scan en continue-on-error"
