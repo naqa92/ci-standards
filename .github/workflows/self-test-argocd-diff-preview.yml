@@ -124,6 +124,9 @@ jobs:
       - name: Verify that the preview cannot publish on main
         run: devbox run -- bash tests/argocd-diff-preview/parity.sh push-no-comment
 
+      - name: Replay private repository credentials with synthetic values
+        run: devbox run -- bash tests/argocd-diff-preview/parity.sh repo-credentials
+
       - name: Replay publication and synthetic comparison locally
         run: |
           devbox run -- bash tests/argocd-diff-preview/parity.sh publish-revision

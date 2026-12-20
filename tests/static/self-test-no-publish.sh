@@ -48,6 +48,10 @@ if [[ -f "$argo_test" && ( -z "$target" || "$target" = argocd-diff-preview ) ]];
     any(.steps[]; ."continue-on-error" != true and .if == null and
       .run == "devbox run -- bash tests/argocd-diff-preview/parity.sh push-no-comment")
   ' >/dev/null || err "$argo_test : rejeu bloquant du push de main en lecture seule attendu"
+  yq -o=json "$replay" "$argo_test" | jq -e '
+    any(.steps[]; ."continue-on-error" != true and .if == null and
+      .run == "devbox run -- bash tests/argocd-diff-preview/parity.sh repo-credentials")
+  ' >/dev/null || err "$argo_test : rejeu bloquant des identifiants synthétiques absent du push de main"
 fi
 [ "$target" != argocd-diff-preview ] || exit "$fail"
 
