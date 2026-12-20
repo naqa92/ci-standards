@@ -59,9 +59,12 @@ if [[ -f "$gitops_test" && ( -z "$target" || "$target" = gitops-validate ) ]]; t
     err "$gitops_test : appel avec des secrets"
   yq -e '[.jobs[].permissions | .. | select(. == "write" or . == "write-all")] | length == 0' "$gitops_test" >/dev/null ||
     err "$gitops_test : permission en écriture"
-  yq -e '[.jobs[] | select(."continue-on-error" != true) | .steps[] |
-    select(."continue-on-error" != true and ((.run // "") | test("tests/gitops-validate/parity[.]sh")))] | length > 0' "$gitops_test" >/dev/null ||
-    err "$gitops_test : aucun rejeu bloquant des refus attendus"
+  blocking_runs=$(yq '.jobs[] | select(."continue-on-error" != true) | .steps[] |
+    select(."continue-on-error" != true) | .run // ""' "$gitops_test")
+  for scenario in lint-config invalid-schema locked-helm; do
+    grep -Eq "^[[:blank:]]*devbox run -- bash tests/gitops-validate/parity[.]sh ${scenario}[[:blank:]]*$" <<<"$blocking_runs" ||
+      err "$gitops_test : aucun rejeu bloquant de $scenario"
+  done
 fi
 [ "$target" != gitops-validate ] || exit "$fail"
 

@@ -67,7 +67,8 @@ jobs:
           disable-nix-access-token: true
           sha256-checksum: 2fd0e6ca5d54b14e6eca9ee25d5ab99288eb22de050e42c4dc2f4c27a5a85e1f
 
-      - name: Verify lint policy and schema rejections
+      - name: Verify lint policy, schema rejections and locked Helm dependencies
         run: |
           devbox run -- bash tests/gitops-validate/parity.sh lint-config
           devbox run -- bash tests/gitops-validate/parity.sh invalid-schema
+          devbox run -- bash tests/gitops-validate/parity.sh locked-helm

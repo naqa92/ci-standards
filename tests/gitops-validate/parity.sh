@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../static/lib.sh"
 
 only=${1:-all}
-case "$only" in all|clean|lint-config|invalid-schema) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
+case "$only" in all|clean|locked-helm|lint-config|invalid-schema) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
 name=gitops-validate
 workflow=.github/workflows/$name.yml
 [ -f "$workflow" ] || { err "$only : $workflow absent"; exit "$fail"; }
@@ -50,6 +50,15 @@ if wanted clean; then
   done
 fi
 
+if wanted locked-helm; then
+  prepare locked-helm helm-locked
+  cp -R "$fixtures/helm" "$workspace/$fixtures/"
+  [ ! -e "$workspace/$directory/charts" ] ||
+    { err "locked-helm : les dépendances ne doivent pas être présentes au départ"; exit "$fail"; }
+  replay locked-helm
+  expect_result locked-helm success
+fi
+
 if wanted lint-config; then
   prepare lint-config helm
   printf 'tag: latest\n' >"$workspace/$directory/values.yaml"
@@ -78,6 +87,15 @@ if wanted invalid-schema; then
   expect_result invalid-schema failure
   grep -F 'Role rendered-reader is invalid:' "$log" >/dev/null ||
     err "invalid-schema : kubeconform ne signale pas le rôle rendu"
+
+  prepare invalid-raw-schema raw
+  mkdir "$workspace/$directory/nested"
+  sed -e 's/name: reader/name: nested-reader/' -e '/verbs:/d' \
+    "$fixtures/kustomize/role.yaml" >"$workspace/$directory/nested/role.yml"
+  replay invalid-raw-schema
+  expect_result invalid-raw-schema failure
+  grep -F 'Role nested-reader is invalid:' "$log" >/dev/null ||
+    err "invalid-raw-schema : kubeconform ne signale pas le rôle nested-reader"
 fi
 
 exit "$fail"
