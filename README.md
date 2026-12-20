@@ -637,7 +637,9 @@ Il fixe : `config:recommended`, les commits sémantiques, le groupe `group:allNo
 
 Les mises à jour de `naqa92/ci-standards` ont leur propre PR sans délai, sans créneau et sans fusion automatique.
 
-Le fichier `renovate.json` de la source suit également les versions des outils installés par les workflows. Mettre à jour leurs sommes de contrôle dans la même PR.
+Le fichier `renovate.json` de la source suit les versions de jactionlint, Gitleaks, uv et Terraform téléchargées par les workflows ou leurs actions composites. Mettre à jour leurs sommes SHA-256 dans les PR proposées par Renovate.
+
+Dans `gitops-validate.yml`, mettre à jour manuellement les versions dans les URL de téléchargement de kubectl, Helm, kube-linter et kubeconform, ainsi que leurs sommes SHA-256 dans la même PR.
 
 Dans `tests/fixtures/lint-dotnet/vuln/Fixture.csproj`, Renovate laisse `Newtonsoft.Json` en version `12.0.1` pour que le test vérifie la détection de la vulnérabilité par NuGetAudit. Cette exception reste locale à la source.
 
