@@ -23,7 +23,14 @@ check "la règle outils-ci ne groupe pas les quatre outils avec une note de PR n
     | select(.matchDepNames == ["jdx/jactionlint", "gitleaks/gitleaks", "astral-sh/uv", "hashicorp/terraform"] and (.prBodyNotes | length) >= 1 and all(.prBodyNotes[]; length > 0))] | length == 1'
 check "osvVulnerabilityAlerts n'est pas activé : les alertes OSV sur les dépendances transitives (uv.lock de terraform-check) ne produisent pas de PR" \
   '.osvVulnerabilityAlerts == true'
-check "désactivation des mises à jour de la source" 'all(.packageRules[]; .enabled != false)'
+check "seul le paquet vulnérable du test NuGetAudit doit rester figé" \
+  '[.packageRules[] | select(.enabled == false) | del(.description)] == [{
+     "matchManagers": ["nuget"],
+     "matchFileNames": ["tests/fixtures/lint-dotnet/vuln/Fixture.csproj"],
+     "matchPackageNames": ["Newtonsoft.Json"],
+     "matchCurrentValue": "12.0.1",
+     "enabled": false
+   }]'
 check "le preset partagé suit encore un outil propre aux workflows de ci-standards" \
   '[$p[0].customManagers[] | .depNameTemplate] == ["go-task/task"] and ([$p[0].packageRules[] | select(.groupName == "outils-ci")] | length == 0)'
 

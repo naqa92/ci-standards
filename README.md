@@ -566,6 +566,8 @@ Les mises à jour de `naqa92/ci-standards` ont leur propre PR sans délai, sans 
 
 Le fichier `renovate.json` de la source suit également les versions des outils installés par les workflows. Mettre à jour leurs sommes de contrôle dans la même PR.
 
+Dans `tests/fixtures/lint-dotnet/vuln/Fixture.csproj`, Renovate laisse `Newtonsoft.Json` en version `12.0.1` pour que le test vérifie la détection de la vulnérabilité par NuGetAudit. Cette exception reste locale à la source.
+
 Le délai de 3 jours sur les digests vise un tag d'action tiers déplacé vers un commit malveillant. Sa limite : avec github-tags, l'âge se mesure au `committedDate`, que l'attaquant peut antidater. Le délai ne bloque donc qu'un déplacement de tag non antidaté.
 
 Renovate lit `default.json` sur la branche par défaut. Valider le preset résolu avant toute fusion.
