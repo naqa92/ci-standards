@@ -1,0 +1,73 @@
+name: self-test-gitops-validate
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-gitops-validate.yml
+      - .github/workflows/gitops-validate.yml
+      - tests/fixtures/gitops-validate/**
+      - tests/gitops-validate/parity.sh
+      - tests/checks/replay.mjs
+      - tests/checks/expressions.mjs
+      - tests/static/lib.sh
+      - devbox.json
+      - devbox.lock
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-gitops-validate.yml
+      - .github/workflows/gitops-validate.yml
+      - tests/fixtures/gitops-validate/**
+      - tests/gitops-validate/parity.sh
+      - tests/checks/replay.mjs
+      - tests/checks/expressions.mjs
+      - tests/static/lib.sh
+      - devbox.json
+      - devbox.lock
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gitops-validate-raw:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/gitops-validate.yml
+    with:
+      working-directory: tests/fixtures/gitops-validate/raw
+
+  gitops-validate-kustomize:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/gitops-validate.yml
+    with:
+      working-directory: tests/fixtures/gitops-validate/kustomize
+
+  gitops-validate-helm:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/gitops-validate.yml
+    with:
+      working-directory: tests/fixtures/gitops-validate/helm
+
+  gitops-validate-rejections:
+    if: github.repository == 'naqa92/ci-standards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jetify-com/devbox-install-action@05e954310554b6122a26b4880d69937f61b1eb2e # v0.16.0
+        with:
+          devbox-version: 0.23.0
+          refresh-cli: true
+          disable-nix-access-token: true
+          sha256-checksum: 2fd0e6ca5d54b14e6eca9ee25d5ab99288eb22de050e42c4dc2f4c27a5a85e1f
+
+      - name: Verify lint policy and schema rejections
+        run: |
+          devbox run -- bash tests/gitops-validate/parity.sh lint-config
+          devbox run -- bash tests/gitops-validate/parity.sh invalid-schema
