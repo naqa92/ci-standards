@@ -15,6 +15,7 @@ const github = {
   ref: "refs/pull/42/merge",
   workspace,
   base_ref: "",
+  ...JSON.parse(process.env.REPLAY_GITHUB ?? "{}"),
 };
 const files = Object.fromEntries(["ENV", "OUTPUT", "PATH"].map((key) => [
   "GITHUB_" + key, join(runner.temp, key),

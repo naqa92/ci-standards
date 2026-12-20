@@ -28,6 +28,22 @@ for f in "${selftest_files[@]}"; do
   [ "$(yq '.permissions | length' "$f")" = 1 ] || err "$f : permissions de premier niveau : contents: read seul attendu"
 done
 
+argo_test=.github/workflows/self-test-argocd-diff-preview.yml
+if [[ -f "$argo_test" && ( -z "$target" || "$target" = argocd-diff-preview ) ]]; then
+  yq -o=json '.' "$argo_test" | jq -e '
+    [.jobs[] | select(.uses == "$/.github/workflows/argocd-diff-preview.yml")] as $calls
+    | ($calls | length == 2 and ([.[].with."file-regex"] | all(type == "string" and contains("tests/fixtures/argocd-diff-preview")) and (unique | length == 2)))
+      and all(.jobs[]; .secrets == null and
+        if has("uses") then
+          .uses == "$/.github/workflows/argocd-diff-preview.yml" and ."continue-on-error" != true and
+          .permissions == {"contents":"read","pull-requests":"write"}
+        else
+          (.permissions // {}) as $p | all($p | to_entries[]; .value == "read")
+        end)
+  ' >/dev/null || err "$argo_test : deux appels synthétiques distincts sans secret, et droit de commentaire limité à ces appels, attendus"
+fi
+[ "$target" != argocd-diff-preview ] || exit "$fail"
+
 st=$(mktemp)
 trap 'rm -f "$st"' EXIT
 selftest_merged "$st"

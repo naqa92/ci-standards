@@ -64,6 +64,13 @@ for f in "${selftest_files[@]}"; do
       if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test chart"; fi
     done
   fi
+  if [ "$name" = self-test-argocd-diff-preview ]; then
+    needed+=(.github/workflows/argocd-diff-preview.yml)
+    while IFS= read -r fixture; do needed+=("$fixture"); done < <(git ls-files -- tests/fixtures/argocd-diff-preview)
+    for unrelated in README.md tests/fixtures/lint/clean/app.py .github/workflows/lint-python.yml; do
+      if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test de diff"; fi
+    done
+  fi
   if [ "$name" = self-test-gitops-validate ]; then
     needed+=(.github/workflows/gitops-validate.yml devbox.json devbox.lock
       tests/static/lib.sh tests/checks/replay.mjs tests/checks/expressions.mjs tests/gitops-validate/parity.sh
