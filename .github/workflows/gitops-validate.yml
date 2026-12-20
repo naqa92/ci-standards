@@ -151,10 +151,41 @@ jobs:
           CKV_SKIP_PACKAGE_UPDATE_CHECK: "true"
         run: |
           cd "$RUNNER_TEMP"
+          scan_dir=$("$RUNNER_TEMP/checkov-venv/bin/python" - <<'PY'
+          import re
+          from pathlib import Path
+
+          import yaml
+          from checkov.kubernetes.parser.parser import parse
+
+          manifest = Path("gitops-rendered/manifests.yaml")
+          content = manifest.read_text(encoding="utf-8")
+          try:
+              documents = list(yaml.safe_load_all(content))
+              # Checkov skips an entire YAML file when it sees Helm markers in literal strings.
+              if re.search(r"\{\{-?\s*\.(?:Release|Values)\.", content):
+                  normalized = yaml.safe_dump_all(
+                      documents, default_style='"', default_flow_style=False,
+                      sort_keys=False, explicit_start=True,
+                  ).replace("{{", r"\u007b\u007b")
+                  if list(yaml.safe_load_all(normalized)) != documents:
+                      raise SystemExit("Checkov scan copy changed the rendered documents.")
+                  manifest = Path("gitops-checkov/manifests.yaml")
+                  manifest.parent.mkdir()
+                  manifest.write_text(normalized, encoding="utf-8")
+          except yaml.YAMLError:
+              raise SystemExit("Cannot prepare the rendered YAML for Checkov.") from None
+
+          parsed = parse(str(manifest))
+          if len(parsed[0] if parsed else []) != sum(doc is not None for doc in documents):
+              raise SystemExit("Checkov did not parse all non-empty rendered documents.")
+          print(manifest.parent)
+          PY
+          )
           printf '{}\n' > checkov-config.yaml
           status=0
           "$RUNNER_TEMP/checkov-venv/bin/checkov" \
-            --directory gitops-rendered --framework kubernetes \
+            --directory "$scan_dir" --framework kubernetes \
             --config-file checkov-config.yaml --skip-download --skip-results-upload \
             --soft-fail --quiet --output json > checkov-report.json 2> checkov-errors.log || status=$?
           # Manifest-derived diagnostics and resource names can contain workflow command delimiters.
@@ -164,9 +195,12 @@ jobs:
             exit "$status"
           fi
 
+          if grep -Fq -e 'as it is not a valid Kubernetes template' -e 'Failed to run check' checkov-errors.log; then
+            echo "Checkov could not complete the Kubernetes scan." >&2
+            exit 1
+          fi
           # Checkov emits a flat summary when no Kubernetes check applies.
-          if grep -Fq 'as it is not a valid Kubernetes template' checkov-errors.log ||
-             ! jq -e 'if .check_type == "kubernetes" then
+          if ! jq -e 'if .check_type == "kubernetes" then
                .summary.parsing_errors == 0 and .summary.failed == (.results.failed_checks | length)
              else
                .passed == 0 and .failed == 0 and .skipped == 0 and .parsing_errors == 0
