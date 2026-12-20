@@ -566,6 +566,8 @@ kube-linter lit la configuration `.kube-linter.yaml` à la racine du dépôt app
 
 Checkov scanne les manifests rendus avec le framework Kubernetes et journalise les identifiants des contrôles en échec et les ressources concernées. Il partage la version et le verrou de dépendances de `terraform-check`. L’action d’installation les lit dans la source publique au SHA du workflow appelé, y compris si l’appel vient d’un autre dépôt. Le scan tourne localement sur le runner, sans téléversement de résultats. Un échec d’installation, d’exécution ou d’analyse de Checkov fait échouer le job.
 
+Checkov 3.4.15 rejette les accolades dans les champs `name`. Pour les ApplicationSets, la copie de scan remplace les délimiteurs `{{…}}` par `((…))` dans `spec.template.metadata.name` et `spec.template.spec.destination.name`. kube-linter et kubeconform lisent le rendu original. Le contournement reste nécessaire tant que Checkov ne scanne pas directement les ApplicationSets avec ces deux noms templatisés et les ressources voisines.
+
 | | |
 |---|---|
 | Inputs | `working-directory` (optionnel, défaut `.`) indique le dossier à rendre, relatif à la racine du dépôt. `fail-on-findings` (booléen, défaut `false`) fait échouer le job en cas de constat Checkov quand il vaut `true`. |

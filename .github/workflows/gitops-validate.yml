@@ -158,18 +158,40 @@ jobs:
           import yaml
           from checkov.kubernetes.parser.parser import parse
 
+          def normalize_name(node, path):
+              if not path:
+                  if isinstance(node, str):
+                      return re.sub(r"\{\{((?:(?!\{\{|\}\}).)+)\}\}", r"((\1))", node, flags=re.DOTALL)
+                  return node
+              key, *rest = path
+              if not isinstance(node, dict) or key not in node:
+                  return node
+              value = normalize_name(node[key], rest)
+              # Copy the path so aliases outside it retain their original values.
+              return node if value == node[key] else {**node, key: value}
+
           manifest = Path("gitops-rendered/manifests.yaml")
           content = manifest.read_text(encoding="utf-8")
           try:
               documents = list(yaml.safe_load_all(content))
+              scan_documents = []
+              for doc in documents:
+                  scan_doc = doc
+                  if (isinstance(doc, dict) and doc.get("apiVersion") == "argoproj.io/v1alpha1"
+                          and doc.get("kind") == "ApplicationSet"):
+                      # Checkov's name validator does not recognize Argo CD template delimiters.
+                      scan_doc = normalize_name(doc, ("spec", "template", "metadata", "name"))
+                      scan_doc = normalize_name(scan_doc, ("spec", "template", "spec", "destination", "name"))
+                  scan_documents.append(scan_doc)
+
               # Checkov skips an entire YAML file when it sees Helm markers in literal strings.
-              if re.search(r"\{\{-?\s*\.(?:Release|Values)\.", content):
+              if scan_documents != documents or re.search(r"\{\{-?\s*\.(?:Release|Values)\.", content):
                   normalized = yaml.safe_dump_all(
-                      documents, default_style='"', default_flow_style=False,
+                      scan_documents, default_style='"', default_flow_style=False,
                       sort_keys=False, explicit_start=True,
                   ).replace("{{", r"\u007b\u007b")
-                  if list(yaml.safe_load_all(normalized)) != documents:
-                      raise SystemExit("Checkov scan copy changed the rendered documents.")
+                  if list(yaml.safe_load_all(normalized)) != scan_documents:
+                      raise SystemExit("Checkov scan copy differs from the expected documents.")
                   manifest = Path("gitops-checkov/manifests.yaml")
                   manifest.parent.mkdir()
                   manifest.write_text(normalized, encoding="utf-8")
