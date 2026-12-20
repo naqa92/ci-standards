@@ -556,6 +556,40 @@ jobs:
     uses: naqa92/ci-standards/.github/workflows/terraform-check.yml@be393d3d799f2022899e59a497eba9da3a304ada # v1.0.1
 ```
 
+## gitops-validate
+
+Rend le dossier choisi avec Kustomize s’il contient une kustomization, ou avec Helm s’il contient un `Chart.yaml`. Pour les manifests bruts, il lit les fichiers YAML des dossiers visibles sous le dossier choisi. kube-linter et kubeconform vérifient le même rendu avec des binaires dont la version et le SHA-256 sont épinglés. kubeconform consulte les catalogues épinglés Kubernetes et Datree CRDs, qui couvrent notamment les Applications et ApplicationSets ArgoCD. Une erreur de rendu, de lint ou de schéma, y compris un schéma absent ou indisponible, fait échouer le job.
+
+kube-linter lit la configuration `.kube-linter.yaml` à la racine du dépôt appelant. En son absence, il applique ses contrôles par défaut avec six exclusions : `no-read-only-root-fs`, `run-as-non-root`, `no-liveness-probe`, `no-readiness-probe`, `unset-cpu-requirements` et `unset-memory-requirements`.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) indique le dossier à rendre, relatif à la racine du dépôt |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Remplacer le SHA et la version de cet exemple par ceux d’une release qui contient le bloc.
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  gitops-validate:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/gitops-validate.yml@0000000000000000000000000000000000000000 # vX.Y.Z
+    with:
+      working-directory: manifests
+```
+
 ## Preset Renovate
 
 Dans `renovate.json`, utiliser `{"extends":["github>naqa92/ci-standards"]}`. Les règles locales qui regroupent les actions doivent exclure `!naqa92/ci-standards`.

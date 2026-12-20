@@ -1,0 +1,104 @@
+name: gitops-validate
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory containing a Helm chart, a Kustomization, or raw manifests
+        type: string
+        required: false
+        default: .
+
+permissions: {}
+
+jobs:
+  gitops-validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Render manifests
+        shell: bash
+        env:
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        run: |
+          if [[ -z "$WORKING_DIRECTORY" || "$WORKING_DIRECTORY" = /* ]]; then
+            echo "working-directory must be a non-empty path relative to the repository root" >&2
+            exit 1
+          fi
+          directory=$(realpath -e -- "$GITHUB_WORKSPACE/$WORKING_DIRECTORY")
+          if [[ ! -d "$directory" || ( "$directory" != "$GITHUB_WORKSPACE" && "$directory" != "$GITHUB_WORKSPACE/"* ) ]]; then
+            echo "working-directory must point to a directory inside the repository" >&2
+            exit 1
+          fi
+
+          mkdir "$RUNNER_TEMP/gitops-rendered"
+          rendered="$RUNNER_TEMP/gitops-rendered/manifests.yaml"
+          if [[ -f "$directory/kustomization.yaml" || -f "$directory/kustomization.yml" || -f "$directory/Kustomization" ]]; then
+            kubectl kustomize "$directory" > "$rendered"
+          elif [[ -f "$directory/Chart.yaml" ]]; then
+            helm template gitops-validation "$directory" --include-crds > "$rendered"
+          else
+            shopt -s globstar nullglob
+            for manifest in "$directory"/**/*.yaml "$directory"/**/*.yml; do
+              [[ -f "$manifest" && ! -L "$manifest" ]] || continue
+              cat -- "$manifest"
+              printf '\n---\n'
+            done > "$rendered"
+          fi
+          if [[ ! -s "$rendered" ]]; then
+            echo "No manifests rendered from working-directory" >&2
+            exit 1
+          fi
+
+      - name: Install validators
+        id: install-validators
+        shell: bash
+        run: |
+          bin="$RUNNER_TEMP/gitops-bin"
+          mkdir "$bin"
+          cd "$bin"
+
+          curl --fail --silent --show-error --location --output kube-linter \
+            https://github.com/stackrox/kube-linter/releases/download/v0.8.3/kube-linter-linux
+          echo '618d299a3e2839c8ca9d86fce0db617be0fba41f0fecbbbfb7fbf1c04299fae1  kube-linter' | sha256sum --check
+          chmod +x kube-linter
+
+          curl --fail --silent --show-error --location --output kubeconform.tar.gz \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
+          echo '9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  kubeconform.tar.gz' | sha256sum --check
+          tar -xzf kubeconform.tar.gz kubeconform
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Lint manifests with kube-linter
+        shell: bash
+        run: |
+          config="$GITHUB_WORKSPACE/.kube-linter.yaml"
+          if [[ ! -e "$config" ]]; then
+            config="$RUNNER_TEMP/gitops-kube-linter.yaml"
+            cat > "$config" <<'CONFIG'
+          checks:
+            exclude:
+              - no-read-only-root-fs
+              - run-as-non-root
+              - no-liveness-probe
+              - no-readiness-probe
+              - unset-cpu-requirements
+              - unset-memory-requirements
+          CONFIG
+          fi
+          kube-linter lint --config "$config" "$RUNNER_TEMP/gitops-rendered/manifests.yaml"
+
+      - name: Validate schemas with kubeconform
+        if: ${{ !cancelled() && steps.install-validators.outcome == 'success' }}
+        shell: bash
+        run: |
+          kubeconform -strict -summary \
+            -schema-location 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json' \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/6e41066928e40c53fca051e347546547ec96bb43/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            "$RUNNER_TEMP/gitops-rendered/manifests.yaml"
