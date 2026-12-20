@@ -1,0 +1,38 @@
+name: lint
+
+on:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    if: github.repository == 'naqa92/ci-standards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jetify-com/devbox-install-action@05e954310554b6122a26b4880d69937f61b1eb2e # v0.16.0
+        with:
+          devbox-version: 0.23.0
+          sha256-checksum: 2fd0e6ca5d54b14e6eca9ee25d5ab99288eb22de050e42c4dc2f4c27a5a85e1f
+
+      - name: Lint workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: devbox run -- scripts/lint.sh
+
+      - name: Static tests
+        run: bash scripts/static-tests.sh
+
+      - name: Renovate preset resolved
+        run: devbox run -- bash tests/renovate/preset-resolved.sh

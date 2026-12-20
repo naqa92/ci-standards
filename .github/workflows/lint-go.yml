@@ -1,0 +1,43 @@
+name: lint-go
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory of the Go module (go.mod and .tool-versions)
+        type: string
+        required: false
+        default: .
+      fail-on-findings:
+        description: Fail the job when golangci-lint or govulncheck reports a finding; false is reserved for the self-test
+        type: boolean
+        required: false
+        default: true
+    outputs:
+      findings:
+        description: "'true' when golangci-lint or govulncheck reported a finding, else 'false'"
+        value: ${{ jobs.lint-go.outputs.findings }}
+
+permissions: {}
+
+jobs:
+  lint-go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      findings: ${{ steps.lint.outputs.findings }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/lint-go
+        id: lint
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.lint.outputs.findings == 'true'
+        run: exit 1

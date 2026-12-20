@@ -1,0 +1,107 @@
+name: self-test-build-scan-push
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-build-scan-push.yml
+      - .github/workflows/build-scan-push.yml
+      - tests/build-scan-push/image-identity.sh
+      - tests/fixtures/image/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-build-scan-push.yml
+      - .github/workflows/build-scan-push.yml
+      - tests/build-scan-push/image-identity.sh
+      - tests/fixtures/image/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    name: build-scan-push-${{ matrix.fixture }}
+    if: github.repository == 'naqa92/ci-standards'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fixture: clean
+            context: tests/fixtures/image
+            dockerfile: tests/fixtures/image/clean/Dockerfile
+            image-name: fixture-clean
+          - fixture: high-cve
+            context: tests/fixtures/image/high-cve
+            dockerfile: tests/fixtures/image/high-cve/Dockerfile
+            image-name: fixture-high-cve
+    permissions:
+      contents: read
+      packages: write
+    uses: $/.github/workflows/build-scan-push.yml
+    with:
+      context: ${{ matrix.context }}
+      dockerfile: ${{ matrix.dockerfile }}
+      image-name: ${{ matrix.image-name }}
+      platforms: linux/amd64
+      version: 0.0.0
+      push: false
+      fail-on-findings: false
+
+  build-scan-push:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [image]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+    steps:
+      - name: Confirm neither image was pushed
+        id: jobs
+        run: |
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs" --jq '.jobs[]')
+          verdicts=$(jq -sc '
+            map(select(.name | test("^build-scan-push-(clean|high-cve) / build-scan$")) |
+              {name, findings: [.steps[] | select(.name == "Record vulnerability findings") | .conclusion]}) |
+            sort_by(.name)
+          ' <<< "$jobs")
+          echo "verdicts=$verdicts" >> "$GITHUB_OUTPUT"
+          jq -se '
+            map(select(.name | test("^build-scan-push-(clean|high-cve) / push$")) | {name, conclusion}) |
+            sort_by(.name) == [
+              {name: "build-scan-push-clean / push", conclusion: "skipped"},
+              {name: "build-scan-push-high-cve / push", conclusion: "skipped"}
+            ]
+          ' <<< "$jobs"
+
+      - name: Check both scan verdicts
+        env:
+          RESULT: ${{ needs.image.result }}
+          FINDINGS: ${{ needs.image.outputs.findings }}
+          VERDICTS: ${{ steps.jobs.outputs.verdicts }}
+        run: |
+          test "$RESULT" = success
+          [[ "$FINDINGS" == true || "$FINDINGS" == false ]]
+          jq -e '. == [
+            {name: "build-scan-push-clean / build-scan", findings: ["skipped"]},
+            {name: "build-scan-push-high-cve / build-scan", findings: ["success"]}
+          ]' <<< "$VERDICTS"
+
+  build-scan-push-image-identity:
+    if: github.repository == 'naqa92/ci-standards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image reloaded by docker load keeps the imageid of the buildx --load build
+        run: bash tests/build-scan-push/image-identity.sh

@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+
+permissions: {}
+
+jobs:
+  secrets-scan:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/secrets-scan.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+
+  lint-python:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/lint-python.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+
+  version:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/version.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+
+  conformance:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/conformance.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: task test
+
+  build-scan-push:
+    needs: [version, secrets-scan, lint-python, test]
+    permissions:
+      contents: read
+      packages: write
+    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    needs: [version, build-scan-push]
+    permissions:
+      contents: write
+    uses: naqa92/ci-standards/.github/workflows/release.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  update-gitops:
+    needs: [version, release]
+    permissions: {}
+    uses: naqa92/ci-standards/.github/workflows/update-gitops.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+    with:
+      gitops-repo: example-org/deployments
+      values-file: apps/prod/exemple/resources/app.yaml
+      image-path: .spec.image
+      image: ghcr.io/naqa92/ci-standards
+      app: exemple
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      GITOPS_APP_CLIENT_ID: ${{ secrets.GITOPS_APP_CLIENT_ID }}
+      GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}

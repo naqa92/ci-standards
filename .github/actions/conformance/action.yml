@@ -1,0 +1,50 @@
+name: conformance
+description: Judges the app's ci.yml and renovate.json against the standard; fails on any deviation
+
+inputs:
+  path:
+    description: Directory of the app (its .github/workflows/ci.yml and renovate.json)
+    required: false
+    default: .
+  check-release:
+    description: Verify that the `# vX.Y.Z` tag of the pinned call designates the pinned SHA in the ci-standards repository serving the call; false is reserved for the self-test
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Judge ci.yml and renovate.json
+      shell: bash
+      env:
+        APP: ${{ inputs.path }}
+        ACTION_PATH: ${{ github.action_path }}
+        SOURCE: ${{ job.workflow_repository }}
+        SOURCE_SHA: ${{ job.workflow_sha }}
+        CHECK_RELEASE: ${{ inputs.check-release }}
+      run: |
+        set -uo pipefail
+        # Release attendue : celle du premier appel d'un bloc central, que le juge exige ensuite sur tous les appels.
+        call=$(yq -r '[.jobs[] | select(tag == "!!map") | .uses | select(tag == "!!str" and test("^[A-Za-z0-9_-]+/ci-standards/[.]github/workflows/"))][0] | select(. != null) | . + " # " + line_comment' "$APP/.github/workflows/ci.yml") \
+          || { echo "::error::ci.yml illisible par yq"; exit 1; }
+        re='^([A-Za-z0-9_-]+)/ci-standards/[^@]+@([0-9a-f]{40}) # (v[0-9]+\.[0-9]+\.[0-9]+)$'
+        [[ "$call" =~ $re ]] || { echo "::error::premier appel central sans '@<sha de 40 hex> # vX.Y.Z' : ${call:-aucun appel}"; exit 1; }
+        [[ "$SOURCE" = naqa92/ci-standards ]] || { echo "::error::unexpected workflow repository"; exit 1; }
+        if [ "$CHECK_RELEASE" = true ] && [ "${BASH_REMATCH[2]}" != "$SOURCE_SHA" ]; then
+          echo "::error::pinned SHA differs from running workflow"
+          exit 1
+        fi
+        rc=0
+        bash "$ACTION_PATH/check-private-output.sh" "$APP" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}" || rc=1
+        # Tag et SHA lus dans le ci.yml : `release.txt`, expansé par l'archive de l'action, dit quels tags désignent le commit servi.
+        if [ "$CHECK_RELEASE" = true ]; then
+          bash "$ACTION_PATH/check-release.sh" "$ACTION_PATH/release.txt" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}" || rc=1
+        fi
+        # Règles propres à conserver : celles du renovate.json de la base de la PR, lu sans réseau sur `origin/<base>`.
+        args=()
+        if [ -n "${GITHUB_BASE_REF:-}" ]; then
+          base=$(mktemp)
+          if git -C "$APP" show "origin/$GITHUB_BASE_REF:renovate.json" >"$base" 2>/dev/null; then args+=(--input "$base"); fi
+        fi
+        bash "$ACTION_PATH/check-renovate-output.sh" "$APP" "${args[@]}" || rc=1
+        exit "$rc"

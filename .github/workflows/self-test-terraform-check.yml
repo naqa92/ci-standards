@@ -1,0 +1,60 @@
+name: self-test-terraform-check
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-terraform-check.yml
+      - .github/workflows/terraform-check.yml
+      - .github/actions/terraform-check/**
+      - tests/fixtures/terraform/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-terraform-check.yml
+      - .github/workflows/terraform-check.yml
+      - .github/actions/terraform-check/**
+      - tests/fixtures/terraform/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check-clean:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/terraform-check.yml
+    with:
+      working-directory: tests/fixtures/terraform/clean
+      fail-on-findings: false
+
+  check-misconfig:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/terraform-check.yml
+    with:
+      working-directory: tests/fixtures/terraform/misconfig
+      fail-on-findings: false
+
+  terraform-check:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [check-clean, check-misconfig]
+    runs-on: ubuntu-slim
+    permissions: {}
+    env:
+      CLEAN: ${{ needs.check-clean.result }}
+      MISCONFIG: ${{ needs.check-misconfig.result }}
+      CLEAN_FINDINGS: ${{ needs.check-clean.outputs.findings }}
+      MISCONFIG_FINDINGS: ${{ needs.check-misconfig.outputs.findings }}
+    steps:
+      - name: Clean fixture reports no finding, misconfigured fixture reports one
+        run: |
+          test "$CLEAN" = success
+          test "$MISCONFIG" = success
+          test "$CLEAN_FINDINGS" = false
+          test "$MISCONFIG_FINDINGS" = true

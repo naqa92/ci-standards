@@ -1,0 +1,81 @@
+name: publish-chart
+
+on:
+  workflow_call:
+    inputs:
+      charts:
+        description: Chart directories relative to the repository root, one per line
+        required: true
+        type: string
+      version:
+        description: Application version used for chart version and appVersion
+        required: true
+        type: string
+      push:
+        description: Publish charts to GHCR on push to main
+        type: boolean
+        default: true
+
+jobs:
+  publish-chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.3
+          checksum-policy: required
+          token: ''
+
+      - name: Validate, package and publish charts
+        shell: bash
+        env:
+          CHARTS: ${{ inputs.charts }}
+          VERSION: ${{ inputs.version }}
+          PUSH: ${{ inputs.push }}
+          GH_TOKEN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.push && github.token || '' }}
+        run: |
+          : "${VERSION:?A chart version is required}"
+          workspace=$(realpath -- "$GITHUB_WORKSPACE")
+          work=$(mktemp -d "$RUNNER_TEMP/publish-chart.XXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          mkdir "$work/staging" "$work/packages"
+          shopt -s nullglob
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            if ! chart=$(realpath -e -- "$workspace/$path") ||
+               [[ ! -d "$chart" || ( "$chart" != "$workspace" && "$chart" != "$workspace/"* ) ]]; then
+              printf 'Invalid chart directory: %s\n' "$path" >&2
+              exit 1
+            fi
+            helm lint "$chart"
+            helm package "$chart" --version "$VERSION" --app-version "$VERSION" --destination "$work/staging"
+            for archive in "$work/staging/"*.tgz; do
+              if [[ -e "$work/packages/${archive##*/}" ]]; then
+                printf 'Duplicate chart archive: %s\n' "${archive##*/}" >&2
+                exit 1
+              fi
+              mv -- "$archive" "$work/packages/"
+            done
+          done <<< "$CHARTS"
+
+          packages=("$work/packages/"*.tgz)
+          if (( ${#packages[@]} == 0 )); then
+            echo 'At least one chart directory is required' >&2
+            exit 1
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$PUSH" == true ]]; then
+            export HELM_REGISTRY_CONFIG="$work/registry.json"
+            helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+            for archive in "${packages[@]}"; do
+              helm push "$archive" "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+            done
+          fi

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":semanticCommits",
+    "group:allNonMajor",
+    "helpers:pinGitHubActionDigestsToSemver",
+    ":disableDependencyDashboard"
+  ],
+  "timezone": "Europe/Paris",
+  "schedule": [
+    "* 0-5 * * 1"
+  ],
+  "updateNotScheduled": false,
+  "osvVulnerabilityAlerts": true,
+  "customManagers": [
+    {
+      "description": "jactionlint : version figée dans l'étape d'installation",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/workflows/(checks|conformance)\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "JACTIONLINT_VERSION:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"
+      ],
+      "depNameTemplate": "jdx/jactionlint",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "description": "gitleaks : version figée dans l'étape d'installation",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/actions/secrets-scan/action\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "GITLEAKS_VERSION:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"
+      ],
+      "depNameTemplate": "gitleaks/gitleaks",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "description": "uv : version figée dans l'étape d'installation",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/actions/(lint-python|terraform-check)/action\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "UV_VERSION:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"
+      ],
+      "depNameTemplate": "astral-sh/uv",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "description": "terraform : version figée dans l'étape d'installation",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^\\.github/actions/terraform-check/action\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "TERRAFORM_VERSION:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"
+      ],
+      "depNameTemplate": "hashicorp/terraform",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Patchs et digests : attendre 3 jours",
+      "matchUpdateTypes": [
+        "patch",
+        "digest"
+      ],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Minors et majeures : attendre 7 jours",
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Binaires installés par curl : le SHA-256 ne suit pas la version",
+      "matchDepNames": [
+        "jdx/jactionlint",
+        "gitleaks/gitleaks",
+        "astral-sh/uv",
+        "hashicorp/terraform"
+      ],
+      "groupName": "outils-ci",
+      "prBodyNotes": [
+        "Mettre à jour la variable `*_SHA256` voisine de `*_VERSION` dans le workflow ou l'action composite : SHA256 de l'archive linux de la release, faute de quoi `sha256sum -c` échoue. Pour Terraform, `TERRAFORM_SHA256` est celui de `terraform_<version>_linux_amd64.zip` (fichier `terraform_<version>_SHA256SUMS` de la release)."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+name: self-test-version
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-version.yml
+      - .github/workflows/version.yml
+      - .github/actions/version/**
+      - tests/fixtures/version/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-version.yml
+      - .github/workflows/version.yml
+      - .github/actions/version/**
+      - tests/fixtures/version/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  version-series:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/version.yml
+    with:
+      ref: fixtures/version-series
+      tag-prefix: fxs-v
+
+  version:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [version-series]
+    runs-on: ubuntu-slim
+    permissions: {}
+    env:
+      RESULT: ${{ needs.version-series.result }}
+      VERSION: ${{ needs.version-series.outputs.version }}
+    steps:
+      - name: Next patch of the 1.4 series follows the numerically highest tag, ignores the other series and the manifest patch
+        run: |
+          test "$RESULT" = success
+          test "$VERSION" = 1.4.11
+
+  version-refs-before:
+    if: github.repository == 'naqa92/ci-standards'
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    outputs:
+      refs: ${{ steps.refs.outputs.refs }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - id: refs
+        name: Snapshot the fixture branch and tags
+        run: |
+          {
+            echo "refs<<EOF"
+            gh api --paginate "repos/$REPO/git/matching-refs/heads/fixtures/version-first" --jq '.[] | "\(.ref) \(.object.sha)"'
+            gh api --paginate "repos/$REPO/git/matching-refs/tags/fxf-v" --jq '.[] | "\(.ref) \(.object.sha)"'
+            echo "EOF"
+          } >>"$GITHUB_OUTPUT"
+
+  version-first:
+    if: github.repository == 'naqa92/ci-standards'
+    needs: [version-refs-before]
+    permissions:
+      contents: read
+    uses: $/.github/workflows/version.yml
+    with:
+      ref: fixtures/version-first
+      tag-prefix: fxf-v
+
+  version-first-and-no-commit:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [version-refs-before, version-first]
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BEFORE: ${{ needs.version-refs-before.outputs.refs }}
+      RESULT: ${{ needs.version-first.result }}
+      VERSION: ${{ needs.version-first.outputs.version }}
+    steps:
+      - name: First version of the series, and no commit or tag written
+        run: |
+          test "$RESULT" = success
+          test "$VERSION" = 1.4.0
+          test -n "$BEFORE"
+          after=$(
+            gh api --paginate "repos/$REPO/git/matching-refs/heads/fixtures/version-first" --jq '.[] | "\(.ref) \(.object.sha)"'
+            gh api --paginate "repos/$REPO/git/matching-refs/tags/fxf-v" --jq '.[] | "\(.ref) \(.object.sha)"'
+          )
+          test "$BEFORE" = "$after"

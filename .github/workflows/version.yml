@@ -1,0 +1,47 @@
+name: version
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Branch to read; defaults to the caller's SHA
+        type: string
+        required: false
+        default: ""
+      manifest:
+        description: TOML or JSON manifest path relative to the checkout; empty to skip versioning
+        type: string
+        required: false
+        default: pyproject.toml
+      tag-prefix:
+        description: Prefix of the release tags
+        type: string
+        required: false
+        default: v
+    outputs:
+      version:
+        description: Next major.minor.patch of the series; the patch follows the highest existing tag of the series
+        value: ${{ jobs.version.outputs.version }}
+
+permissions: {}
+
+jobs:
+  version:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: $/.github/actions/version
+        id: version
+        with:
+          manifest: ${{ inputs.manifest }}
+          tag-prefix: ${{ inputs.tag-prefix }}

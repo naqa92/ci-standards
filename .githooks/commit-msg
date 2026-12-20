@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Retire du message tout marqueur de saut de CI : GitHub ne lance alors aucun workflow pour le push. Ne refuse jamais le commit.
+set -euo pipefail
+
+re='\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|skip-checks: *true'
+grep -qiE "$re" "$1" || exit 0
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+sed -E "s/ ?($re)//Ig" "$1" >"$tmp"
+cat "$tmp" >"$1"
+echo "commit-msg : marqueur de saut de CI retiré du message (un push marqué ignore les tests)." >&2

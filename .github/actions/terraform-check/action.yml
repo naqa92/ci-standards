@@ -1,0 +1,83 @@
+name: terraform-check
+description: Check the format and validity of a Terraform root module and scan it with Checkov
+inputs:
+  working-directory:
+    description: Directory of the Terraform root module
+    default: .
+outputs:
+  findings:
+    description: Whether Checkov reported a finding
+    value: ${{ steps.checkov.outcome == 'failure' && 'true' || 'false' }}
+runs:
+  using: composite
+  steps:
+    - name: Install Terraform
+      shell: bash
+      env:
+        TERRAFORM_VERSION: 1.17.3
+        TERRAFORM_SHA256: c020da3e2b9e6ab1484119034bfe4233aa2b1669fc10e2455edded020ccd0510
+      run: |
+        curl -fsSL -o "$RUNNER_TEMP/terraform.zip" \
+          "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+        echo "$TERRAFORM_SHA256  $RUNNER_TEMP/terraform.zip" | sha256sum -c -
+        mkdir "$RUNNER_TEMP/terraform-bin"
+        unzip -q "$RUNNER_TEMP/terraform.zip" terraform -d "$RUNNER_TEMP/terraform-bin"
+
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      env:
+        UV_VERSION: 0.13.15
+        UV_SHA256: 0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+      with:
+        version: ${{ env.UV_VERSION }}
+        checksum: ${{ env.UV_SHA256 }}
+        require-checksums: "true"
+        enable-cache: false
+
+    - name: Terraform fmt
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CHECKPOINT_DISABLE: "1"
+      run: |
+        export PATH="$RUNNER_TEMP/terraform-bin:$PATH"
+        terraform fmt -check -recursive -diff
+
+    - name: Terraform init
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CHECKPOINT_DISABLE: "1"
+      run: |
+        export PATH="$RUNNER_TEMP/terraform-bin:$PATH"
+        terraform init -backend=false -input=false -lockfile=readonly
+
+    - name: Terraform validate
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CHECKPOINT_DISABLE: "1"
+      run: |
+        export PATH="$RUNNER_TEMP/terraform-bin:$PATH"
+        terraform validate
+
+    - name: Install Checkov
+      shell: bash
+      env:
+        UV_PYTHON: "3.15"
+        UV_PYTHON_PREFERENCE: only-managed
+        UV_NO_CONFIG: "1"
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/checkov-venv"
+        uv sync --locked --no-build --project "$ACTION_PATH"
+
+    - name: Checkov scan
+      id: checkov
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      env:
+        CKV_SKIP_PACKAGE_UPDATE_CHECK: "true"
+      run: |
+        "$RUNNER_TEMP/checkov-venv/bin/checkov" --directory . --framework terraform --quiet --compact --skip-download --skip-results-upload \
+          --download-external-modules true --external-modules-download-path "$RUNNER_TEMP/checkov-modules"

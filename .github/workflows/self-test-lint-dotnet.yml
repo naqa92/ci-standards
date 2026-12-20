@@ -1,0 +1,72 @@
+name: self-test-lint-dotnet
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-lint-dotnet.yml
+      - .github/workflows/lint-dotnet.yml
+      - .github/actions/lint-dotnet/**
+      - tests/fixtures/lint-dotnet/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-lint-dotnet.yml
+      - .github/workflows/lint-dotnet.yml
+      - .github/actions/lint-dotnet/**
+      - tests/fixtures/lint-dotnet/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-dotnet-clean:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-dotnet.yml
+    with:
+      working-directory: tests/fixtures/lint-dotnet/clean
+
+  lint-dotnet-badformat:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-dotnet.yml
+    with:
+      working-directory: tests/fixtures/lint-dotnet/badformat
+      fail-on-findings: false
+
+  lint-dotnet-vuln:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-dotnet.yml
+    with:
+      working-directory: tests/fixtures/lint-dotnet/vuln
+      fail-on-findings: false
+
+  lint-dotnet:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [lint-dotnet-clean, lint-dotnet-badformat, lint-dotnet-vuln]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CLEAN: ${{ needs.lint-dotnet-clean.result }}
+      BADFORMAT: ${{ needs.lint-dotnet-badformat.result }}
+      VULN: ${{ needs.lint-dotnet-vuln.result }}
+      CLEAN_FINDINGS: ${{ needs.lint-dotnet-clean.outputs.findings }}
+      BADFORMAT_FINDINGS: ${{ needs.lint-dotnet-badformat.outputs.findings }}
+      VULN_FINDINGS: ${{ needs.lint-dotnet-vuln.outputs.findings }}
+    steps:
+      - name: Clean project reports no finding, format and advisory fixtures report one
+        run: |
+          test "$CLEAN" = success
+          test "$BADFORMAT" = success
+          test "$VULN" = success
+          test "$CLEAN_FINDINGS" = false
+          test "$BADFORMAT_FINDINGS" = true
+          test "$VULN_FINDINGS" = true

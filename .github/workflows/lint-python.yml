@@ -1,0 +1,49 @@
+name: lint-python
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory of the Python project (pyproject.toml and uv.lock)
+        type: string
+        required: false
+        default: .
+      audit-ignore:
+        description: Advisory IDs, separated by blanks, that the dependency audit ignores while no fix exists
+        type: string
+        required: false
+        default: ""
+      fail-on-findings:
+        description: Fail the job when ruff or the dependency audit reports a finding; false is reserved for the self-test
+        type: boolean
+        required: false
+        default: true
+    outputs:
+      findings:
+        description: "'true' when ruff or the dependency audit reported a finding, else 'false'"
+        value: ${{ jobs.lint-python.outputs.findings }}
+
+permissions: {}
+
+jobs:
+  lint-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      findings: ${{ steps.lint.outputs.findings }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/lint-python
+        id: lint
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          audit-ignore: ${{ inputs.audit-ignore }}
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.lint.outputs.findings == 'true'
+        run: exit 1

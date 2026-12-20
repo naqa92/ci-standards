@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Secrets, puis le lint de lint.yml quand le commit touche autre chose que la doc ; les tests statiques tournent au pre-push.
+set -euo pipefail
+gitleaks git --pre-commit --staged --redact --no-banner
+
+git diff --cached --quiet -- . ':!docs' && exit 0
+# Les tests lancent git : ils hériteraient de l'index du commit en cours.
+unset $(git rev-parse --local-env-vars)
+devbox run -q -- bash scripts/lint.sh

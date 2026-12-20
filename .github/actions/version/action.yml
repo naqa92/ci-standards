@@ -1,0 +1,52 @@
+name: version
+description: Compute the next patch version from the manifest and repository tags
+inputs:
+  manifest:
+    description: TOML or JSON manifest path relative to the checkout
+    default: pyproject.toml
+  tag-prefix:
+    description: Prefix of the release tags
+    default: v
+outputs:
+  version:
+    description: Next major.minor.patch in the manifest series
+    value: ${{ steps.version.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Compute the next version
+      id: version
+      shell: bash
+      env:
+        MANIFEST: ${{ inputs.manifest }}
+        TAG_PREFIX: ${{ inputs.tag-prefix }}
+      run: |
+        set -euo pipefail
+        if [ -z "$MANIFEST" ]; then exit 0; fi
+        manifest_version=$(python3 - <<'PY'
+        import json
+        import os
+        import tomllib
+        from pathlib import Path
+
+        manifest = Path(os.environ["MANIFEST"])
+        if manifest.suffix == ".json":
+            version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+        else:
+            with manifest.open("rb") as source:
+                version = tomllib.load(source)["project"]["version"]
+        if not isinstance(version, str):
+            raise SystemExit(f"{manifest}: version must be a string")
+        print(version)
+        PY
+        )
+        [[ "$manifest_version" =~ ^([0-9]+\.[0-9]+)(\.[0-9]+)?$ ]] || { echo "$MANIFEST: version '$manifest_version' is not major.minor or major.minor.patch" >&2; exit 1; }
+        series=${BASH_REMATCH[1]}
+        tags=$(git tag --list)
+        patches=""
+        while IFS= read -r tag; do
+          rest=${tag#"${TAG_PREFIX}${series}."}
+          if [ "$rest" != "$tag" ] && [[ "$rest" =~ ^[0-9]+$ ]]; then patches+="$((10#$rest))"$'\n'; fi
+        done <<<"$tags"
+        last=$(printf '%s' "$patches" | sort -n | tail -n 1)
+        echo "version=${series}.$(( ${last:--1} + 1 ))" >>"$GITHUB_OUTPUT"

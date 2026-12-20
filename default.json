@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits", "group:allNonMajor", "helpers:pinGitHubActionDigestsToSemver"],
+  "timezone": "Europe/Paris",
+  "schedule": ["* 0-5 * * 1"],
+  "updateNotScheduled": false,
+  "customManagers": [
+    {
+      "description": "go-task/setup-task : version de Task (with.version), que l'action ne fait pas monter avec son SHA",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["uses:[ \\t]*go-task/setup-task@[^\\n]*\\n(?:[ \\t]+[^-\\s][^\\n]*\\n)*?[ \\t]+version:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"],
+      "depNameTemplate": "go-task/task",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.*)$"
+    }
+  ],
+  "packageRules": [
+    { "description": "Patchs et digests : attendre 3 jours", "matchUpdateTypes": ["patch", "digest"], "minimumReleaseAge": "3 days" },
+    { "description": "Minors et majeures : attendre 7 jours", "matchUpdateTypes": ["minor", "major"], "minimumReleaseAge": "7 days" },
+    {
+      "description": "Task : le checksum de setup-task ne suit pas la version",
+      "matchDepNames": ["go-task/task"],
+      "groupName": "task",
+      "prBodyNotes": ["Mettre à jour `with.checksum` de `go-task/setup-task` : SHA256 de l'archive de la plateforme du runner (ligne de `task_checksums.txt` de la release), faute de quoi le job échoue."]
+    },
+    {
+      "description": "ci-standards : PR à part, sans délai, sans automerge",
+      "matchPackageNames": ["naqa92/ci-standards"],
+      "groupName": "ci-standards",
+      "minimumReleaseAge": null,
+      "schedule": ["at any time"],
+      "automerge": false
+    }
+  ]
+}

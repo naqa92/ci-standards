@@ -1,0 +1,587 @@
+# ci-standards
+
+Les workflows GitHub Actions et le preset Renovate de ce dépôt sont utilisables depuis des dépôts publics et privés.
+
+## Règles d'appel
+
+- Épingler l'appel par SHA de 40 caractères suivi de la version en commentaire : `naqa92/ci-standards/.github/workflows/<nom>.yml@<sha> # vX.Y.Z`. Renovate met à jour le SHA et le commentaire.
+- Passer chaque secret par son nom dans `secrets:` ; le passage en bloc de tous les secrets est interdit.
+- Le job appelant accorde au plus les permissions listées ci-dessous pour chaque workflow.
+
+## secrets-scan
+
+Quand le `devbox.json` racine déclare Gitleaks dans sa liste de paquets, le scan exige la même version exacte que le bloc central. Cette vérification vaut aussi pour `checks`.
+
+Scanne avec gitleaks l'historique accessible depuis la ref scannée (l'input `ref`, par défaut le SHA de l'appelant ; `--log-opts=HEAD`), sans les autres branches (binaire téléchargé et vérifié par SHA256). Le job échoue si un commit de cet historique contient un secret ; la valeur est masquée dans la sortie (`--redact`).
+
+| | |
+|---|---|
+| Inputs | `ref` (optionnel) : ref à scanner, par défaut le SHA de l'appelant ; `fail-on-findings` (boolean, défaut `true`) : fait échouer le job quand un secret est trouvé. `false` est réservé au self-test, un appelant réel ne le passe jamais |
+| Outputs | `findings` : `'true'` si le scan a trouvé un secret, sinon `'false'` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  secrets-scan:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/secrets-scan.yml@0000000000000000000000000000000000000000 # v1.0.0
+```
+
+## lint-python
+
+Lance ruff (`check` et `format --check`) avec la version verrouillée par le `uv.lock` de l'appelant (`uv run ruff`), puis `uv audit --frozen` sur tout le lock, dépendances de dev comprises. uv est téléchargé et vérifié par SHA256. Un avis publié sur une dépendance fait échouer le job ; un avis sans correctif se déclare dans `audit-ignore`.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) : dossier du projet Python (`pyproject.toml` et `uv.lock`) ; `audit-ignore` (optionnel, défaut vide) : IDs d'avis séparés par des blancs que l'audit écarte, uniquement tant qu'aucun correctif n'existe (`--ignore-until-fixed`) ; `fail-on-findings` (boolean, défaut `true`) : fait échouer le job quand ruff ou l'audit signale un problème. `false` est réservé au self-test, un appelant réel ne le passe jamais |
+| Outputs | `findings` : `'true'` si ruff ou l'audit a signalé un problème, sinon `'false'` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  lint-python:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/lint-python.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      working-directory: .
+```
+
+## lint-node
+
+Installe les dépendances du projet à partir de son unique lockfile, en mode figé avec npm, pnpm ou Yarn et sans scripts d’installation. Yarn Classic est pris en charge, ainsi que Yarn Berry à partir de 2.4. Le job vérifie le format avec la version de Prettier installée par le projet et exclut les artefacts Plug’n’Play ajoutés pendant l’installation. Une erreur d’installation ou d’exécution de Prettier fait échouer le job même avec `fail-on-findings: false`. ESLint, le typecheck et les tests restent dans le dépôt appelant.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) indique le dossier qui contient `package.json` et le lockfile. `fail-on-findings` (boolean, défaut `true`) fait échouer le job si Prettier signale un écart de format. La valeur `false` est réservée au self-test |
+| Outputs | `findings` vaut `'true'` si Prettier signale un écart de format et `'false'` si le format est conforme |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Remplacer le SHA et la version de cet exemple par ceux de la release utilisée.
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  lint-node:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/lint-node.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      working-directory: .
+```
+
+## lint-go
+
+Lance `golangci-lint run` (linters et formateurs de la configuration du repo) et `golangci-lint fmt --diff` (gofmt sans configuration de formateurs), avec la version fixée par la ligne `golangci-lint X.Y.Z` du `.tool-versions` de l'appelant. Renovate fait monter cette ligne sans configuration (manager `asdf`). Le job lance ensuite `govulncheck ./...`, qui ne signale que les vulnérabilités atteintes par le code. Go est installé à la version du `go.mod`. Sans `go.mod` ni ligne `golangci-lint` dans `.tool-versions`, le job échoue avec un message, même avec `fail-on-findings: false`. Les tests restent dans le dépôt appelant.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) : dossier du module Go (`go.mod` et `.tool-versions`) ; `fail-on-findings` (boolean, défaut `true`) : fait échouer le job quand golangci-lint ou govulncheck signale un problème. `false` est réservé au self-test, un appelant réel ne le passe jamais |
+| Outputs | `findings` : `'true'` si golangci-lint ou govulncheck a signalé un problème, sinon `'false'` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  lint-go:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/lint-go.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      working-directory: .
+```
+
+## lint-rust
+
+Installe le toolchain fixé par `channel = "X.Y.Z"` dans le `rust-toolchain.toml` de l'appelant, que Renovate fait monter sans configuration (manager `rust-toolchain`). Lance ensuite `cargo fmt --all --check` et `cargo clippy --workspace --all-targets --locked -- -D warnings`, puis cargo-audit sur le `Cargo.lock`. cargo-audit est téléchargé et vérifié par SHA256, et lit les avis écartés dans le `.cargo/audit.toml` du repo. Le cache de compilation (`Swatinem/rust-cache`) n'est sauvegardé que sur `main`. Sans `Cargo.toml`, `Cargo.lock` ou `channel` en version exacte, le job échoue avec un message, même avec `fail-on-findings: false`. Les tests restent dans le dépôt appelant.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) : dossier du projet Rust (`Cargo.toml`, `Cargo.lock` et `rust-toolchain.toml`) ; `fail-on-findings` (boolean, défaut `true`) : fait échouer le job quand rustfmt, clippy ou l'audit signale un problème. `false` est réservé au self-test, un appelant réel ne le passe jamais |
+| Outputs | `findings` : `'true'` si rustfmt, clippy ou l'audit a signalé un problème, sinon `'false'` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  lint-rust:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/lint-rust.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      working-directory: .
+```
+
+## lint-dotnet
+
+Installe le SDK .NET fixé par `sdk.version` (`X.Y.Z`) dans le `global.json` de l'appelant, que Renovate fait monter sans configuration (manager `nuget`, dépendance `dotnet-sdk`). Restaure les dépendances sur les `packages.lock.json` (`--locked-mode` : un lockfile qui ne suit plus le projet fait échouer le job), lance `dotnet format --verify-no-changes`, puis audite les dépendances par une restauration où NuGetAudit passe en erreur, transitifs compris : un avis écarté par un `NuGetAuditSuppress` du projet n'est plus signalé. Le dossier contient exactement un `.sln`, `.slnx` ou `.csproj`, et chaque projet son `packages.lock.json` (`RestorePackagesWithLockFile`) ; sinon le job échoue avec un message, même avec `fail-on-findings: false`. Les tests restent dans le dépôt appelant.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) : dossier du projet .NET (`global.json`, la solution ou le projet, les `packages.lock.json`) ; `fail-on-findings` (boolean, défaut `true`) : fait échouer le job quand `dotnet format` ou l'audit signale un problème. `false` est réservé au self-test, un appelant réel ne le passe jamais |
+| Outputs | `findings` : `'true'` si `dotnet format` ou l'audit a signalé un problème, sinon `'false'` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  lint-dotnet:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/lint-dotnet.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      working-directory: .
+```
+
+Kotlin et Java n'ont pas encore de bloc (`docs/ROADMAP.md`) : leur lint reste un job du dépôt appelant.
+
+## version
+
+Calcule la prochaine version `majeur.mineur.patch` : majeur.mineur vient de `project.version` dans le manifeste TOML ou de `version` dans le manifeste JSON (partie patch ignorée), le patch est celui du plus haut tag `<tag-prefix><majeur>.<mineur>.*` plus un (`0` quand la série n'a aucun tag). Les tags d'une autre série sont ignorés. Le workflow ne crée ni commit ni tag.
+
+| | |
+|---|---|
+| Inputs | `ref` (optionnel) : branche à lire, par défaut le SHA de l'appelant ; `manifest` (optionnel, défaut `pyproject.toml`) : chemin du manifeste depuis la racine du checkout, avec une version `majeur.mineur` ou `majeur.mineur.patch` (chaîne vide pour ignorer le calcul) ; `tag-prefix` (optionnel, défaut `v`) : préfixe des tags de version |
+| Outputs | `version` : prochaine version, par exemple `1.4.3` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  version:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      manifest: pyproject.toml
+      tag-prefix: v
+```
+
+## build-scan-push
+
+Construit l'image Docker, la scanne avec Grype (vulnérabilités HIGH ou CRITICAL **corrigées** seulement : une vulnérabilité sans correctif ne bloque pas), puis la pousse sur GHCR sous les tags `<version>` et `latest`. Le push n'a lieu que sur un événement `push` sur la branche `main` de l'appelant, après un scan sans finding, avec l'image scannée (jamais reconstruite). Aucune connexion au registre de l'image de base. L'image est poussée sous `ghcr.io/<propriétaire>/<image-name>` en minuscules. Par défaut, `image-name` reprend le nom du dépôt appelant. Si plusieurs plateformes sont demandées, Grype scanne chacune et un seul finding bloque la publication de l'image multi-plateforme.
+
+| | |
+|---|---|
+| Inputs | `version` (requis) : tag de l'image, par exemple la sortie du workflow `version` ; `context` (optionnel, défaut `.`) : contexte de build ; `dockerfile` (optionnel) : chemin depuis la racine du dépôt, par défaut `Dockerfile` dans le contexte ; `image-name` (optionnel) : chemin de l’image sous le propriétaire du dépôt, sans registre ni tag ; `platforms` (optionnel) : plateformes séparées par des virgules, par défaut celle du runner ; `build-args` (optionnel) : arguments de build, un `CLE=valeur` par ligne ; `push` (boolean, défaut `true`) : `false` est réservé au self-test ; `fail-on-findings` (boolean, défaut `true`) : fait échouer le job quand le scan trouve une vulnérabilité corrigée. `false` est réservé au self-test, un appelant réel ne le passe jamais |
+| Outputs | `findings` : `'true'` si le scan a trouvé une vulnérabilité HIGH ou CRITICAL corrigée, sinon `'false'` |
+| Secrets | aucun : GHCR se lit avec le jeton du job |
+| Permissions | `contents: read` et `packages: write` sur le job d'appel (GitHub refuse au démarrage un job appelé qui demande plus que son appelant) |
+
+Exemple pour deux images (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  version:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+
+  build-scan-push:
+    needs: [version]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - context: services/api
+            dockerfile: services/api/Dockerfile
+            image-name: my-app-api
+            platforms: linux/amd64,linux/arm64
+          - context: services/worker
+            dockerfile: services/worker/Dockerfile
+            image-name: my-app-worker
+            platforms: linux/amd64
+    permissions:
+      contents: read
+      packages: write
+    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+      context: ${{ matrix.context }}
+      dockerfile: ${{ matrix.dockerfile }}
+      image-name: ${{ matrix.image-name }}
+      platforms: ${{ matrix.platforms }}
+```
+
+## publish-chart
+
+Valide chaque chart avec `helm lint`, puis l’empaquette avec la version de l’application dans `version` et `appVersion`. Le lot est validé et empaqueté avant toute publication. Seul un événement `push` sur `main` de l’appelant publie les archives sous `oci://ghcr.io/<propriétaire>/charts`, sans modifier le dépôt.
+
+| | |
+|---|---|
+| Inputs | `charts` (requis) : chemins des répertoires de charts depuis la racine du dépôt, un par ligne ; `version` (requis) : version SemVer de l’application ; `push` (boolean, défaut `true`) : `false` désactive la publication, comme dans le self-test |
+| Secrets | aucun : la connexion à GHCR utilise le jeton du job |
+| Permissions | `contents: read` et `packages: write` sur le job d’appel |
+
+Exemple pour deux charts (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  version:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+
+  publish-chart:
+    needs: [version]
+    permissions:
+      contents: read
+      packages: write
+    uses: naqa92/ci-standards/.github/workflows/publish-chart.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+      charts: |
+        charts/api
+        charts/worker
+```
+
+## deploy-cloudflare
+
+Construit le Worker avec `cf deploy --dry-run` sur les pull requests. Sur un push de `main`, applique les migrations D1 demandées, déploie le Worker avec `cf deploy` et remplace les tags du Worker par `project`, `repo` et `status` sur son identifiant Cloudflare. Le bloc utilise la version de `cf` verrouillée par le projet Worker dans son workspace npm ou pnpm.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (défaut `.`) indique le dossier du Worker. `dry-run` (défaut `false`) force le dry-run sur `main`. `d1-databases` contient les UUID des bases à migrer, un par ligne. `worker-name` et `project` sont requis pour déployer. `status` vaut `active` par défaut. Le tag `repo` reçoit le nom GitHub de l’appelant (`propriétaire/dépôt`). |
+| Secrets | `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` sont requis pour déployer. Le jeton doit permettre de déployer et lire le Worker, de modifier ses tags et, si demandé, d’appliquer les migrations D1. |
+| Permissions | `contents: read` sur le job d’appel. |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release, puis renseigner les identifiants de l’application).
+
+```yaml
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  deploy-cloudflare:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/deploy-cloudflare.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      working-directory: worker
+      worker-name: my-worker
+      project: my-project
+      d1-databases: |
+        11111111-1111-4111-8111-111111111111
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+## release
+
+Crée le tag `v<version>` sur le SHA construit et la release GitHub avec notes générées (`gh release create`). Le job ne tourne que sur un événement `push` sur la branche `main` de l'appelant ; il ne crée aucun commit et ne pousse rien.
+
+| | |
+|---|---|
+| Inputs | `version` (requis) : version de la release, par exemple la sortie du workflow `version` |
+| Secrets | aucun : la release se crée avec le jeton du job |
+| Permissions | `contents: write` sur le job d'appel (GitHub refuse au démarrage un job appelé qui demande plus que son appelant) |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  version:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+
+  build-scan-push:
+    needs: [version]
+    permissions:
+      contents: read
+      packages: write
+    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    needs: [version, build-scan-push]
+    permissions:
+      contents: write
+    uses: naqa92/ci-standards/.github/workflows/release.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+```
+
+## update-gitops
+
+Ouvre sur le repo GitOps une PR qui passe la valeur de l'image (par défaut `image.tag`, sinon le chemin `image-path`) du fichier à `version`, sur la branche `release/<app>-<version>`. Le job ne tourne que sur un événement `push` sur la branche `main` de l'appelant. Le commit est attribué à `github-actions[bot]`, non signé. Le workflow est rejouable : sans changement à faire il s'arrête, et une branche ou une PR déjà ouverte n'est ni recréée ni dupliquée.
+
+| | |
+|---|---|
+| Inputs | `gitops-repo` (requis) : repo GitOps, `owner/nom` ; `values-file` (requis) : chemin du fichier de l'app dans ce repo (values Helm ou manifeste) ; `app` (requis) : nom de l'app, utilisé dans la branche et le message de commit ; `version` (requis) : version écrite ; `image-path` (défaut `.image.tag`) : chemin yq de la valeur à mettre à jour, clés simples `.clé(.clé)*` en `[A-Za-z0-9_-]+`, toute autre forme est refusée ; `image` (défaut vide) : référence d'image sans tag, obligatoire pour vérifier le dépôt Helm avant d’écrire le tag seul, ou préfixe de la version dans `.spec.image` |
+| Secrets | `GITOPS_APP_CLIENT_ID` (requis) : identifiant client de la GitHub App installée sur le repo GitOps (permissions Contents et Pull requests en écriture) ; `GITOPS_APP_PRIVATE_KEY` (requis) : sa clé privée (PEM). Le job crée avec `actions/create-github-app-token` un jeton d'installation d'une heure, limité à ce seul repo, qui checkout et ouvre la PR ; une PR ouverte avec le jeton du job ne déclencherait aucune CI |
+| Permissions | aucune sur le repo appelant (`permissions: {}`) |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  version:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+
+  build-scan-push:
+    needs: [version]
+    permissions:
+      contents: read
+      packages: write
+    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    needs: [version, build-scan-push]
+    permissions:
+      contents: write
+    uses: naqa92/ci-standards/.github/workflows/release.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  update-gitops:
+    needs: [version, release]
+    permissions: {}
+    uses: naqa92/ci-standards/.github/workflows/update-gitops.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      gitops-repo: example-org/deployments
+      values-file: apps/prod/demo-app/resources/app.yaml
+      image-path: .spec.image
+      image: ghcr.io/example-org/demo-app
+      app: demo-app
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      GITOPS_APP_CLIENT_ID: ${{ secrets.GITOPS_APP_CLIENT_ID }}
+      GITOPS_APP_PRIVATE_KEY: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+```
+
+## conformance
+
+Le juge vérifie que les blocs viennent de `naqa92/ci-standards` et portent tous le SHA du workflow exécuté. Le fichier `release.txt`, développé par `export-subst` dans l’archive de l’action, relie le commit à son tag. Le juge vérifie aussi les blocs requis selon les fichiers de l’application, leurs dépendances, les permissions, les secrets nommés, les paramètres GitOps et les règles Renovate conservées depuis la base de la PR.
+
+Le juge contrôle chaque appel à `update-gitops`, y compris quand le job est renommé ou qu'un workflow existant est migré. Il attend les deux secrets de la GitHub App, une dépendance à `release`, la clé `.spec.image` et l'image `ghcr.io/<propriétaire>/<repo>` en minuscules d'après `origin`.
+
+Pour Helm, le juge accepte `.image.tag` ou le même chemin sous une clé de sous-chart dans un fichier `values.yaml` ou `values.yml`. Passe dans `image` la référence GHCR sans tag du build, déterminée par le propriétaire et le nom du dépôt ou le paramètre statique `image-name`. Le build, la release et la mise à jour prennent la même version dans `checks`. Avant toute écriture, le workflow compare cette image à `repository`, précédé de `registry` si présent. Il ne change que le tag existant. Une divergence bloque la mise à jour. Pour une ressource `App`, conserve `.spec.image` et l’image complète du dépôt appelant.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) : dossier de l'app ; `fail-on-findings` (boolean, défaut `true`) : fait échouer le job quand un écart est trouvé ; `check-release` (boolean, défaut `true`) : vérifie le tag contre le dépôt ci-standards. `false` est réservé au self-test pour l'un comme pour l'autre : hors de `naqa92/ci-standards`, le job échoue dès qu'il est passé |
+| Outputs | `findings` : `'true'` si un juge a refusé l'app, sinon `'false'` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  conformance:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/conformance.yml@0000000000000000000000000000000000000000 # v1.0.0
+```
+
+## checks
+
+Exécute le scan de l'historique Git, le calcul de version, la conformité et le lint choisi dans un seul job avec un checkout complet. Un échec d'installation du lint fait échouer le job et préserve les sorties de version et de conformité. Chaque workflow autonome reste utilisable.
+
+| | |
+|---|---|
+| Inputs | `language` (`python` par défaut, `node`, `go`, `rust`, `dotnet` ou chaîne vide sans lint), `working-directory` (dossier de l'app pour le lint et la conformité, défaut `.`), `manifest` (chemin TOML ou JSON depuis la racine du checkout, défaut `pyproject.toml`, chaîne vide pour ignorer le calcul), `tag-prefix` (défaut `v`), `audit-ignore` (identifiants d'avis Python séparés par des espaces), `fail-on-findings` et `check-release` (booléens, défaut `true`, réservés au self-test et à omettre dans les appels d'app même avec la valeur `true`) |
+| Outputs | `secrets-findings`, `lint-findings` et `conformance-findings` valent `'true'` ou `'false'` pour chaque contrôle exécuté. `version` donne la prochaine version. Les sorties du lint et du calcul de version sont vides quand les étapes correspondantes sont ignorées. |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple Node (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/checks.yml@0000000000000000000000000000000000000000 # v1.0.0
+    with:
+      language: node
+      manifest: package.json
+```
+
+Un job qui consomme la version ajoute `needs: checks` et lit `${{ needs.checks.outputs.version }}`.
+
+## terraform-check
+
+Vérifie un module racine Terraform sans identifiant ni état distant : `terraform fmt -check -recursive`, `terraform init -backend=false -lockfile=readonly`, `terraform validate`, puis un scan Checkov. `init` n'écrit pas le `.terraform.lock.hcl` : le dépôt appelant le commite, et un provider déclaré sans lock fait échouer le job. Terraform et uv se téléchargent avec un sha256 épinglé dans `action.yml`. Checkov s'installe avec `uv sync --locked --no-build` depuis le `pyproject.toml` et l'`uv.lock` à hashes de l'action (wheels seules, aucun sdist compilé), sous Python 3.15 géré par uv, sans lire l'`uv.toml` du dépôt appelant ; les versions d'outils sont dans `action.yml` et `pyproject.toml`, que Renovate tient à jour. Les appels à Terraform ne contactent pas le service checkpoint de HashiCorp, et le scan ne contacte ni Prisma Cloud (`--skip-download`, `--skip-results-upload`, aucune clé) ni PyPI (`CKV_SKIP_PACKAGE_UPDATE_CHECK`). Le scan télécharge les modules externes (registre Terraform, hôte git) sous `$RUNNER_TEMP`, comme `init` : sans eux, Checkov ne verrait pas les ressources déclarées dans un module `terraform-aws-modules`. Un format, un `init` ou un `validate` en échec fait échouer le job ; une trouvaille Checkov ne le fait échouer que si `fail-on-findings` vaut `true`. Le bloc ne lance ni plan ni apply : plan et apply se font depuis le poste, avec les identifiants de l'opérateur.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) : dossier du module racine ; `fail-on-findings` (boolean, défaut `false`) : fait échouer le job quand Checkov signale une trouvaille, le scan est informatif tant que l'appelant ne le demande pas |
+| Outputs | `findings` : `'true'` si Checkov a signalé une trouvaille, sinon `'false'` |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Exemple (remplacer le SHA et la version par ceux de la dernière release) :
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  terraform-check:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/terraform-check.yml@0000000000000000000000000000000000000000 # v1.0.0
+```
+
+## Preset Renovate
+
+Dans `renovate.json`, utiliser `{"extends":["github>naqa92/ci-standards"]}`. Les règles locales qui regroupent les actions doivent exclure `!naqa92/ci-standards`.
+
+Il fixe : `config:recommended`, les commits sémantiques, le groupe `group:allNonMajor`, l'épinglage des actions par SHA avec la version en commentaire `# vX.Y.Z`, des PR le lundi de 0 h à 5 h (`Europe/Paris`), un suivi de la version de Task (`with.version` de `go-task/setup-task`, par un `customManagers` sur `go-task/task`) avec une note de PR qui rappelle de mettre à jour `with.checksum` (règle `prBodyNotes`, PR à part « task » pour que l'ancien checksum ne bloque pas la PR groupée), un délai de 3 jours pour les patchs et les digests (épinglages d'actions) et de 7 jours pour les minors et majeures.
+
+Les mises à jour de `naqa92/ci-standards` ont leur propre PR sans délai, sans créneau et sans fusion automatique.
+
+Le fichier `renovate.json` de la source suit également les versions des outils installés par les workflows. Mettre à jour leurs sommes de contrôle dans la même PR.
+
+Le délai de 3 jours sur les digests vise un tag d'action tiers déplacé vers un commit malveillant. Sa limite : avec github-tags, l'âge se mesure au `committedDate`, que l'attaquant peut antidater. Le délai ne bloque donc qu'un déplacement de tag non antidaté.
+
+Renovate lit `default.json` sur la branche par défaut. Valider le preset résolu avant toute fusion.
+
+## Développement
+
+`devbox run -- scripts/lint.sh` lance jactionlint (`--profile correctness`), zizmor et le validateur Renovate (`default.json`, `renovate.json`) sur le repo ; la CI de PR (`lint.yml`) lance le même point d'entrée, puis les tests `tests/static/*.sh` et `tests/renovate/preset-resolved.sh`. `devbox run -- bash scripts/static-tests.sh` lance les tests `tests/static/*.sh` en local ; `.test-suite.json` déclare ces mêmes scripts (sauf `lib.sh`) et `tests/terraform/*.sh` comme tests des mutants, lancés chacun par `devbox run -- bash`. Les autres tests qui demandent Docker ou le réseau (`tests/build-scan-push/`, `tests/checks/`, `tests/deploy-cloudflare/`, `tests/lint-node/`, `tests/lint-python/`, `tests/renovate/`, `tests/terraform/`) se lancent en local. Le self-test, un workflow par bloc (`self-test-<bloc>.yml`), appelle son reusable workflow par `uses: $/.github/workflows/<nom>.yml` sur des fixtures et ne publie rien. Un self-test ne se déclenche (PR, push de `main`) que si son bloc, ses fixtures, son propre fichier ou un fichier que le bloc lit changent (filtre `paths`, contrôlé par `tests/static/self-test-paths.sh`), et un nouveau push de PR annule le run en cours (`concurrency`). Un fichier lu par un bloc hors de ses dossiers s'ajoute à ses `paths` ; la branche `fixtures/secrets-leak` se construit avec `tests/fixtures/secrets/build-leak-branch.sh`.
+
+Les jobs de maintenance et les dérogations de test de `checks` et `conformance` sont réservés à `naqa92/ci-standards`.
+
+## Release
+
+Tag semver manuel, sans tag flottant `v1` :
+
+```sh
+gh release create vX.Y.Z --generate-notes
+```
+
+Majeur quand un input ou un secret disparaît, change de nom ou de sens, ou quand l'appelant doit modifier son appel ; mineur pour un ajout compatible ; patch pour un correctif. Renovate propose ensuite la PR « ci-standards » dans chaque repo appelant.

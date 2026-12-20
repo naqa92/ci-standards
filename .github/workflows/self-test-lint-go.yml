@@ -1,0 +1,85 @@
+name: self-test-lint-go
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-lint-go.yml
+      - .github/workflows/lint-go.yml
+      - .github/actions/lint-go/**
+      - tests/fixtures/lint-go/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-lint-go.yml
+      - .github/workflows/lint-go.yml
+      - .github/actions/lint-go/**
+      - tests/fixtures/lint-go/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-go-clean:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-go.yml
+    with:
+      working-directory: tests/fixtures/lint-go/clean
+
+  lint-go-badlint:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-go.yml
+    with:
+      working-directory: tests/fixtures/lint-go/badlint
+      fail-on-findings: false
+
+  lint-go-badformat:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-go.yml
+    with:
+      working-directory: tests/fixtures/lint-go/badformat
+      fail-on-findings: false
+
+  lint-go-vuln:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-go.yml
+    with:
+      working-directory: tests/fixtures/lint-go/vuln
+      fail-on-findings: false
+
+  lint-go:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [lint-go-clean, lint-go-badlint, lint-go-badformat, lint-go-vuln]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CLEAN: ${{ needs.lint-go-clean.result }}
+      BADLINT: ${{ needs.lint-go-badlint.result }}
+      BADFORMAT: ${{ needs.lint-go-badformat.result }}
+      VULN: ${{ needs.lint-go-vuln.result }}
+      CLEAN_FINDINGS: ${{ needs.lint-go-clean.outputs.findings }}
+      BADLINT_FINDINGS: ${{ needs.lint-go-badlint.outputs.findings }}
+      BADFORMAT_FINDINGS: ${{ needs.lint-go-badformat.outputs.findings }}
+      VULN_FINDINGS: ${{ needs.lint-go-vuln.outputs.findings }}
+    steps:
+      - name: Clean module reports no finding, lint, format and reachable-vulnerability fixtures report one
+        run: |
+          test "$CLEAN" = success
+          test "$BADLINT" = success
+          test "$BADFORMAT" = success
+          test "$VULN" = success
+          test "$CLEAN_FINDINGS" = false
+          test "$BADLINT_FINDINGS" = true
+          test "$BADFORMAT_FINDINGS" = true
+          test "$VULN_FINDINGS" = true

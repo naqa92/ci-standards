@@ -1,0 +1,121 @@
+name: update-gitops
+
+on:
+  workflow_call:
+    inputs:
+      gitops-repo:
+        description: GitOps repository, owner/name
+        type: string
+        required: true
+      values-file:
+        description: Path of the Helm values file of the app in the GitOps repository
+        type: string
+        required: true
+      app:
+        description: Application name, used in the branch and the commit message
+        type: string
+        required: true
+      version:
+        description: Version to deploy
+        type: string
+        required: true
+      image-path:
+        description: yq path of the value to bump in the file
+        type: string
+        default: .image.tag
+      image:
+        description: Image without tag, verified against the repository for Helm and prefixed to the version for manifests
+        type: string
+        default: ""
+    secrets:
+      GITOPS_APP_CLIENT_ID:
+        description: Client ID of the GitHub App installed on the GitOps repository (Contents and Pull requests write)
+        required: true
+      GITOPS_APP_PRIVATE_KEY:
+        description: Private key (PEM) of that GitHub App; its installation token opens the PR, and a PR opened with the job token triggers no workflow
+        required: true
+
+permissions: {}
+
+jobs:
+  update-gitops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions: {}
+    env:
+      GITOPS_REPO: ${{ inputs.gitops-repo }}
+      APP: ${{ inputs.app }}
+      VALUES_FILE: ${{ inputs.values-file }}
+      IMAGE_PATH: ${{ inputs.image-path }}
+      IMAGE: ${{ inputs.image }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Split the GitOps repository
+        id: gitops
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITOPS_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::gitops-repo '$GITOPS_REPO' invalide : attendu owner/nom"
+            exit 1
+          fi
+          echo "owner=${GITOPS_REPO%%/*}" >>"$GITHUB_OUTPUT"
+          echo "name=${GITOPS_REPO#*/}" >>"$GITHUB_OUTPUT"
+
+      - id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ steps.gitops.outputs.owner }}
+          repositories: ${{ steps.gitops.outputs.name }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.gitops-repo }}
+          token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: false
+
+      - name: Bump the image value
+        run: |
+          set -euo pipefail
+          if [[ ! "$IMAGE_PATH" =~ ^(\.[A-Za-z0-9_-]+)+$ ]]; then
+            echo "::error::image-path '$IMAGE_PATH' invalide : attendu un chemin de clés simples .clé(.clé)* (clés [A-Za-z0-9_-]+), par exemple .image.tag"
+            exit 1
+          fi
+          export NEW_VALUE="${IMAGE:+$IMAGE:}$VERSION"
+          if [[ "$IMAGE_PATH" == *.image.tag ]]; then
+            export IMAGE_KEY="${IMAGE_PATH%.tag}"
+            actual=$(yq -er 'eval(strenv(IMAGE_KEY)) | select(has("tag")) | select(.repository != null) |
+              (.registry // "") + "/" + .repository' "$VALUES_FILE")
+            if [[ -z "$IMAGE" || "${actual#/}" != "$IMAGE" ]]; then
+              echo "::error::Helm image does not match the published image"
+              exit 1
+            fi
+            NEW_VALUE=$VERSION
+          fi
+          yq --inplace 'eval(strenv(IMAGE_PATH)) = strenv(NEW_VALUE)' "$VALUES_FILE"
+
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "$IMAGE_PATH already up to date, nothing to bump"
+            exit 0
+          fi
+          gh auth setup-git
+          BRANCH="release/$APP-$VERSION"
+          if ! git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git switch --create "$BRANCH"
+            git commit --all --message "chore($APP): bump to v$VERSION"
+            git push origin "$BRANCH"
+          fi
+          if [ -z "$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number')" ]; then
+            gh pr create --base main --head "$BRANCH" --title "chore($APP): bump to v$VERSION" --body "Bump $APP to v$VERSION."
+          fi

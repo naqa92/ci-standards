@@ -1,0 +1,85 @@
+name: self-test-lint-rust
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-lint-rust.yml
+      - .github/workflows/lint-rust.yml
+      - .github/actions/lint-rust/**
+      - tests/fixtures/lint-rust/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-lint-rust.yml
+      - .github/workflows/lint-rust.yml
+      - .github/actions/lint-rust/**
+      - tests/fixtures/lint-rust/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-rust-clean:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-rust.yml
+    with:
+      working-directory: tests/fixtures/lint-rust/clean
+
+  lint-rust-badclippy:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-rust.yml
+    with:
+      working-directory: tests/fixtures/lint-rust/badclippy
+      fail-on-findings: false
+
+  lint-rust-badformat:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-rust.yml
+    with:
+      working-directory: tests/fixtures/lint-rust/badformat
+      fail-on-findings: false
+
+  lint-rust-vuln:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-rust.yml
+    with:
+      working-directory: tests/fixtures/lint-rust/vuln
+      fail-on-findings: false
+
+  lint-rust:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [lint-rust-clean, lint-rust-badclippy, lint-rust-badformat, lint-rust-vuln]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CLEAN: ${{ needs.lint-rust-clean.result }}
+      BADCLIPPY: ${{ needs.lint-rust-badclippy.result }}
+      BADFORMAT: ${{ needs.lint-rust-badformat.result }}
+      VULN: ${{ needs.lint-rust-vuln.result }}
+      CLEAN_FINDINGS: ${{ needs.lint-rust-clean.outputs.findings }}
+      BADCLIPPY_FINDINGS: ${{ needs.lint-rust-badclippy.outputs.findings }}
+      BADFORMAT_FINDINGS: ${{ needs.lint-rust-badformat.outputs.findings }}
+      VULN_FINDINGS: ${{ needs.lint-rust-vuln.outputs.findings }}
+    steps:
+      - name: Clean project reports no finding, format, clippy and advisory fixtures report one
+        run: |
+          test "$CLEAN" = success
+          test "$BADCLIPPY" = success
+          test "$BADFORMAT" = success
+          test "$VULN" = success
+          test "$CLEAN_FINDINGS" = false
+          test "$BADCLIPPY_FINDINGS" = true
+          test "$BADFORMAT_FINDINGS" = true
+          test "$VULN_FINDINGS" = true

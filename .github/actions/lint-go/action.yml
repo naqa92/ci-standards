@@ -1,0 +1,65 @@
+name: lint-go
+description: Lint and format-check Go source with the project's golangci-lint version, and scan reachable vulnerabilities
+inputs:
+  working-directory:
+    description: Directory containing go.mod and .tool-versions
+    default: .
+outputs:
+  findings:
+    description: Whether golangci-lint or govulncheck reported a finding
+    value: ${{ (steps.golangci.outcome == 'failure' || steps.vuln.outcome == 'failure') && 'true' || 'false' }}
+runs:
+  using: composite
+  steps:
+    - name: Check the golangci-lint version file
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        if [ ! -f go.mod ]; then
+          echo "::error::go.mod absent du dossier $PWD"
+          exit 1
+        fi
+        if ! grep -qE '^golangci-lint[[:space:]]+v?[0-9]+\.[0-9]+\.[0-9]+[[:space:]]*$' .tool-versions 2>/dev/null; then
+          echo "::error::.tool-versions doit fixer la version de golangci-lint (ligne 'golangci-lint X.Y.Z', suivie par Renovate)"
+          exit 1
+        fi
+
+    - name: Setup Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version-file: ${{ inputs.working-directory }}/go.mod
+        cache: false
+
+    - name: Install golangci-lint
+      uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      with:
+        install-only: true
+        version-file: .tool-versions
+        working-directory: ${{ inputs.working-directory }}
+
+    - name: Install govulncheck and dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GOVULNCHECK_VERSION: v1.11.0
+      run: |
+        GOBIN="$RUNNER_TEMP/govulncheck-bin" go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
+        go mod download
+
+    - name: golangci-lint
+      id: golangci
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      run: |
+        rc=0
+        golangci-lint run ./... || rc=1
+        golangci-lint fmt --diff ./... || rc=1
+        exit "$rc"
+
+    - name: govulncheck
+      id: vuln
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      run: '"$RUNNER_TEMP/govulncheck-bin/govulncheck" ./...'

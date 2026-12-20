@@ -1,0 +1,75 @@
+name: lint-rust
+description: Check Rust formatting and clippy lints with the project's toolchain, and audit the locked dependencies
+inputs:
+  working-directory:
+    description: Directory containing Cargo.toml, Cargo.lock and rust-toolchain.toml
+    default: .
+outputs:
+  findings:
+    description: Whether rustfmt, clippy or the dependency audit reported a finding
+    value: ${{ (steps.rust.outcome == 'failure' || steps.audit.outcome == 'failure') && 'true' || 'false' }}
+runs:
+  using: composite
+  steps:
+    - name: Check the Rust project files
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        for f in Cargo.toml Cargo.lock; do
+          if [ ! -f "$f" ]; then
+            echo "::error::$f absent du dossier $PWD"
+            exit 1
+          fi
+        done
+        if ! grep -qE '^[[:space:]]*channel[[:space:]]*=[[:space:]]*"[0-9]+\.[0-9]+\.[0-9]+"' rust-toolchain.toml 2>/dev/null; then
+          echo "::error::rust-toolchain.toml doit fixer le toolchain (channel = \"X.Y.Z\", suivi par Renovate)"
+          exit 1
+        fi
+
+    - name: Install the Rust toolchain
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        rustup toolchain install --no-self-update
+        rustup component add rustfmt clippy
+
+    - name: Setup Rust cache
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        workspaces: ${{ inputs.working-directory }}
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+
+    # La release de cargo-audit ne publie pas de sommes : SHA256 relevé à l'épinglage.
+    - name: Install cargo-audit, advisory database and dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CARGO_AUDIT_VERSION: 0.23.0
+        CARGO_AUDIT_SHA256: b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59
+      run: |
+        archive="cargo-audit-x86_64-unknown-linux-gnu-v${CARGO_AUDIT_VERSION}"
+        curl -fsSL -o "$RUNNER_TEMP/cargo-audit.tgz" \
+          "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv${CARGO_AUDIT_VERSION}/${archive}.tgz"
+        echo "$CARGO_AUDIT_SHA256  $RUNNER_TEMP/cargo-audit.tgz" | sha256sum -c -
+        mkdir "$RUNNER_TEMP/cargo-audit-bin"
+        tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP/cargo-audit-bin" --strip-components=1 "$archive/cargo-audit"
+        git clone --quiet --depth 1 https://github.com/rustsec/advisory-db.git "$RUNNER_TEMP/advisory-db"
+        cargo fetch --locked
+
+    - name: rustfmt and clippy
+      id: rust
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      run: |
+        rc=0
+        cargo fmt --all --check || rc=1
+        cargo clippy --workspace --all-targets --locked --offline -- -D warnings || rc=1
+        exit "$rc"
+
+    - name: Dependency audit
+      id: audit
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      run: '"$RUNNER_TEMP/cargo-audit-bin/cargo-audit" audit --db "$RUNNER_TEMP/advisory-db" --no-fetch'

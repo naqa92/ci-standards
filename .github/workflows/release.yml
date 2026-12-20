@@ -1,0 +1,26 @@
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version of the release; the tag is v<version>
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --generate-notes

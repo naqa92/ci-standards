@@ -1,0 +1,11 @@
+version: "3"
+
+tasks:
+  lint:
+    desc: Lint Python
+    cmds:
+      - uv run ruff check .
+  css:
+    desc: Build CSS
+    cmds:
+      - tailwindcss -i ./static/css/input.css -o ./static/css/style.css --minify

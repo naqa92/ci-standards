@@ -1,0 +1,281 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+      - "docs/**"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      new-version: ${{ steps.version.outputs.new-version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Get version
+        id: version
+        run: |
+          VERSION=$(grep '^version = ' pyproject.toml | sed 's/version = "\(.*\)"/\1/')
+          while git tag -l "v$VERSION" | grep -q "v$VERSION"; do
+            PATCH=$(echo "$VERSION" | cut -d. -f3)
+            VERSION="$(echo "$VERSION" | cut -d. -f1-2).$((PATCH + 1))"
+          done
+          echo "new-version=$VERSION" >> $GITHUB_OUTPUT
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/ruff-action@v4.1.0
+        with:
+          args: "check"
+
+      - uses: astral-sh/ruff-action@v4.1.0
+        with:
+          args: "format --check"
+
+  test:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci-test-secret
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      DEBUG: "True"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Create Neon branch
+        uses: neondatabase/create-branch-action@v6
+        id: neon
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch_name: ${{ github.event.repository.name }}/ci-${{ github.run_id }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.15"
+
+      - name: Install dependencies
+        run: uv sync --frozen --group dev
+
+      - name: Run migrations
+        run: uv run manage.py migrate
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+
+      - name: Run unit tests
+        run: uv run pytest --ignore=tests/e2e
+        env:
+          DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+
+      # - name: Install Playwright
+      #   run: uv run playwright install --with-deps chromium
+
+      # - name: Run E2E tests
+      #   run: uv run pytest tests/e2e/ -v
+      #   env:
+      #     DATABASE_URL: ${{ steps.neon.outputs.db_url }}
+
+      # - name: Upload Playwright traces
+      #   uses: actions/upload-artifact@v4
+      #   if: failure()
+      #   with:
+      #     name: playwright-traces
+      #     path: tests/e2e/traces/
+      #     retention-days: 7
+
+      - name: Delete Neon branch
+        uses: neondatabase/delete-branch-action@v3
+        if: always()
+        with:
+          project_id: ${{ vars.NEON_PROJECT_ID }}
+          branch: ${{ github.event.repository.name }}/ci-${{ github.run_id }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [version, lint, test]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install TailwindCSS
+        run: |
+          curl -sLO "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.1.18/tailwindcss-linux-x64"
+          chmod +x tailwindcss-linux-x64
+          sudo mv tailwindcss-linux-x64 /usr/local/bin/tailwindcss
+
+      - name: Build CSS
+        run: tailwindcss -i ./static/css/input.css -o ./static/css/style.css --minify
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,compression=zstd
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.version.outputs.new-version }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+      - name: Scan image for CVEs
+        uses: anchore/scan-action@v7
+        with:
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          severity-cutoff: high
+          fail-build: true
+          only-fixed: true
+          output-format: table
+
+      - name: Push image
+        if: github.ref == 'refs/heads/main'
+        run: |
+          docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ needs.version.outputs.new-version }}
+          docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+
+  release:
+    runs-on: ubuntu-latest
+    needs: [version, build]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Sync versions
+        run: |
+          VERSION=${{ needs.version.outputs.new-version }}
+          sed -i "s/^version = .*/version = \"$VERSION\"/" pyproject.toml
+
+      - name: Commit and tag
+        run: |
+          VERSION=${{ needs.version.outputs.new-version }}
+
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+
+          git add pyproject.toml
+
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: release v$VERSION [skip ci]"
+            git pull --rebase origin main
+            git push origin main
+          fi
+
+          git tag -a "v$VERSION" -m "Release v$VERSION"
+          git push origin "v$VERSION"
+
+      - name: Create GitHub Release
+        uses: ncipollo/release-action@v1
+        with:
+          tag: v${{ needs.version.outputs.new-version }}
+          name: v${{ needs.version.outputs.new-version }}
+          body: |
+            ## Artifacts
+            - **Docker image**: `ghcr.io/${{ github.repository }}:${{ needs.version.outputs.new-version }}`
+
+  update-gitops:
+    runs-on: ubuntu-latest
+    needs: [version, release]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: example-org
+          repositories: deployments
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Checkout GitOps repo
+        uses: actions/checkout@v7
+        with:
+          repository: example-org/deployments
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Setup yq
+        uses: mikefarah/yq@v4
+
+      - name: Update versions
+        env:
+          VERSION: ${{ needs.version.outputs.new-version }}
+        run: |
+          APP_DIR=apps/prod/demo-app/resources
+          # IMAGE_BASE en dur : le app.yaml GitOps porte le paquet GHCR publié
+          # sous l'ancien nom du repo (old-image), que ce job reprenait tel quel.
+          IMAGE_BASE=ghcr.io/example-user/old-image
+          yq eval -i ".spec.image = \"${IMAGE_BASE}:${VERSION}\"" "$APP_DIR/app.yaml"
+
+      - name: Create PR
+        env:
+          VERSION: ${{ needs.version.outputs.new-version }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+
+          git switch --create release/demo-app-$VERSION
+
+          git add apps/prod/demo-app/
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore(demo-app): bump to v${VERSION}"
+            git push origin release/demo-app-$VERSION
+
+            gh pr create \
+              --title "chore(demo-app): bump to v${VERSION}" \
+              --body "New release: \`v${VERSION}\`
+
+          ArgoCD will sync automatically after merge.
+
+          Please review before merging to trigger the deployment." \
+              --base main \
+              --head release/demo-app-$VERSION \
+              --repo example-org/deployments
+          fi

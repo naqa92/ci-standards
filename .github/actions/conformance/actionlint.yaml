@@ -1,0 +1,1 @@
+# Configuration jactionlint du juge : sans ignore, celle de l'app (contrôlée par la PR) n'est jamais chargée, et ses commentaires d'ignore du ci.yml ne sont pas appliqués (--no-ignores).

@@ -1,0 +1,147 @@
+name: self-test-lint-python
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-lint-python.yml
+      - .github/workflows/lint-python.yml
+      - .github/actions/lint-python/**
+      - tests/fixtures/lint/**
+      - tests/fixtures/audit/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-lint-python.yml
+      - .github/workflows/lint-python.yml
+      - .github/actions/lint-python/**
+      - tests/fixtures/lint/**
+      - tests/fixtures/audit/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-python-clean:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/lint/clean
+
+  lint-python-badformat:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/lint/badformat
+      fail-on-findings: false
+
+  lint-python-badcheck:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/lint/badcheck
+      fail-on-findings: false
+
+  lint-python-ruff-version:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/lint/ruff-version
+
+  lint-python:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [lint-python-clean, lint-python-badformat, lint-python-badcheck, lint-python-ruff-version]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CLEAN: ${{ needs.lint-python-clean.result }}
+      BADFORMAT: ${{ needs.lint-python-badformat.result }}
+      BADCHECK: ${{ needs.lint-python-badcheck.result }}
+      RUFF_VERSION: ${{ needs.lint-python-ruff-version.result }}
+      CLEAN_FINDINGS: ${{ needs.lint-python-clean.outputs.findings }}
+      BADFORMAT_FINDINGS: ${{ needs.lint-python-badformat.outputs.findings }}
+      BADCHECK_FINDINGS: ${{ needs.lint-python-badcheck.outputs.findings }}
+      RUFF_VERSION_FINDINGS: ${{ needs.lint-python-ruff-version.outputs.findings }}
+    steps:
+      - name: Clean and locked-ruff fixtures report no finding, badly formatted and rule-violating fixtures report one
+        run: |
+          test "$CLEAN" = success
+          test "$BADFORMAT" = success
+          test "$BADCHECK" = success
+          test "$RUFF_VERSION" = success
+          test "$CLEAN_FINDINGS" = false
+          test "$BADFORMAT_FINDINGS" = true
+          test "$BADCHECK_FINDINGS" = true
+          test "$RUFF_VERSION_FINDINGS" = false
+
+  lint-python-audit-clean:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/audit/clean
+
+  lint-python-audit-prod-vuln:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/audit/prod-vuln
+      fail-on-findings: false
+
+  lint-python-audit-dev-vuln:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/audit/dev-vuln
+      fail-on-findings: false
+
+  lint-python-audit-nofix:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/audit/nofix
+      audit-ignore: PYSEC-2026-1325
+
+  lint-python-audit:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [lint-python-audit-clean, lint-python-audit-prod-vuln, lint-python-audit-dev-vuln, lint-python-audit-nofix]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CLEAN: ${{ needs.lint-python-audit-clean.result }}
+      PROD: ${{ needs.lint-python-audit-prod-vuln.result }}
+      DEV: ${{ needs.lint-python-audit-dev-vuln.result }}
+      NOFIX: ${{ needs.lint-python-audit-nofix.result }}
+      CLEAN_FINDINGS: ${{ needs.lint-python-audit-clean.outputs.findings }}
+      PROD_FINDINGS: ${{ needs.lint-python-audit-prod-vuln.outputs.findings }}
+      DEV_FINDINGS: ${{ needs.lint-python-audit-dev-vuln.outputs.findings }}
+      NOFIX_FINDINGS: ${{ needs.lint-python-audit-nofix.outputs.findings }}
+    steps:
+      - name: Clean lock reports no finding, vulnerable prod and dev locks report one, an advisory without fix ignored by ID reports none
+        run: |
+          test "$CLEAN" = success
+          test "$PROD" = success
+          test "$DEV" = success
+          test "$NOFIX" = success
+          test "$CLEAN_FINDINGS" = false
+          test "$PROD_FINDINGS" = true
+          test "$DEV_FINDINGS" = true
+          test "$NOFIX_FINDINGS" = false

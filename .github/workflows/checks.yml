@@ -1,0 +1,166 @@
+name: checks
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: Linter to run (python, node, go, rust, dotnet, or empty for no lint)
+        type: string
+        default: python
+      manifest:
+        description: TOML or JSON manifest path relative to the checkout; empty to skip versioning
+        type: string
+        default: pyproject.toml
+      working-directory:
+        description: Directory of the app for lint and conformance
+        type: string
+        default: .
+      tag-prefix:
+        description: Prefix of the release tags
+        type: string
+        default: v
+      audit-ignore:
+        description: Python advisory IDs ignored until a fix exists, separated by blanks
+        type: string
+        default: ""
+      fail-on-findings:
+        description: Fail on findings; false is reserved for the ci-standards self-test
+        type: boolean
+        default: true
+      check-release:
+        description: Verify the pinned tag and SHA; false is reserved for the ci-standards self-test
+        type: boolean
+        default: true
+    outputs:
+      secrets-findings:
+        description: Whether the secret scan reported a finding
+        value: ${{ jobs.checks.outputs.secrets-findings }}
+      lint-findings:
+        description: Whether the selected linter reported a finding, empty when lint is skipped
+        value: ${{ jobs.checks.outputs.lint-findings }}
+      conformance-findings:
+        description: Whether conformance reported a finding
+        value: ${{ jobs.checks.outputs.conformance-findings }}
+      version:
+        description: Next major.minor.patch, empty when versioning is skipped
+        value: ${{ jobs.checks.outputs.version }}
+
+permissions: {}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      secrets-findings: ${{ steps.scan.outputs.findings }}
+      lint-findings: ${{ steps.python.outputs.findings || steps.node.outputs.findings || steps.go.outputs.findings || steps.rust.outputs.findings || steps.dotnet.outputs.findings }}
+      conformance-findings: ${{ steps.verdict.outcome == 'failure' && 'true' || 'false' }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Reject fail-on-findings false outside ci-standards
+        if: "(!inputs.fail-on-findings || !inputs.check-release) && github.repository != 'naqa92/ci-standards'"
+        run: |
+          echo "::error::fail-on-findings: false and check-release: false are reserved for the self-test of ci-standards"
+          exit 1
+
+      - name: Validate language
+        if: inputs.language != '' && inputs.language != 'python' && inputs.language != 'node' && inputs.language != 'go' && inputs.language != 'rust' && inputs.language != 'dotnet'
+        run: |
+          echo "::error::language must be python, node, go, rust, dotnet, or empty"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: checkout
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: $/.github/actions/secrets-scan
+        id: scan
+
+      - uses: $/.github/actions/version
+        id: version
+        if: "${{ !cancelled() && steps.checkout.outcome == 'success' }}"
+        with:
+          manifest: ${{ inputs.manifest }}
+          tag-prefix: ${{ inputs.tag-prefix }}
+
+      - name: Install jactionlint
+        id: jactionlint
+        if: "${{ !cancelled() && steps.checkout.outcome == 'success' }}"
+        env:
+          JACTIONLINT_VERSION: 2.7.1
+          JACTIONLINT_SHA256: 4aea8bb6a67b0a08820d6990a9abcede410ceff0b357d51ae6c854840a53fdbb
+        run: |
+          set -eo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/jactionlint.tgz" \
+            "https://github.com/jdx/jactionlint/releases/download/v${JACTIONLINT_VERSION}/jactionlint_${JACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$JACTIONLINT_SHA256  $RUNNER_TEMP/jactionlint.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/jactionlint.tgz" -C "$RUNNER_TEMP/bin" jactionlint
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Restore .github of a fixture
+        id: restore
+        if: "${{ !cancelled() && steps.jactionlint.outcome == 'success' }}"
+        env:
+          APP_DIR: ${{ inputs.working-directory }}
+        run: |
+          if [ -d "$APP_DIR/github" ] && [ ! -e "$APP_DIR/.github" ]; then
+            mv "$APP_DIR/github" "$APP_DIR/.github"
+          fi
+
+      - name: Judges
+        id: judges
+        if: "${{ !cancelled() && steps.restore.outcome == 'success' }}"
+        continue-on-error: true
+        uses: $/.github/actions/conformance
+        with:
+          path: ${{ inputs.working-directory }}
+          check-release: ${{ inputs.check-release }}
+
+      - name: Verdict
+        id: verdict
+        if: "${{ !cancelled() && steps.restore.outcome == 'success' }}"
+        continue-on-error: true
+        env:
+          JUDGES: ${{ steps.judges.outcome }}
+        run: test "$JUDGES" != failure
+
+      # Versioning and conformance read the checkout before app tooling can change it.
+      - uses: $/.github/actions/lint-python
+        id: python
+        if: "${{ !cancelled() && steps.checkout.outcome == 'success' && inputs.language == 'python' }}"
+        with:
+          working-directory: ${{ inputs.working-directory }}
+          audit-ignore: ${{ inputs.audit-ignore }}
+
+      - uses: $/.github/actions/lint-node
+        id: node
+        if: "${{ !cancelled() && steps.checkout.outcome == 'success' && inputs.language == 'node' }}"
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - uses: $/.github/actions/lint-go
+        id: go
+        if: "${{ !cancelled() && steps.checkout.outcome == 'success' && inputs.language == 'go' }}"
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - uses: $/.github/actions/lint-rust
+        id: rust
+        if: "${{ !cancelled() && steps.checkout.outcome == 'success' && inputs.language == 'rust' }}"
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - uses: $/.github/actions/lint-dotnet
+        id: dotnet
+        if: "${{ !cancelled() && steps.checkout.outcome == 'success' && inputs.language == 'dotnet' }}"
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && (steps.scan.outputs.findings == 'true' || steps.python.outputs.findings == 'true' || steps.node.outputs.findings == 'true' || steps.go.outputs.findings == 'true' || steps.rust.outputs.findings == 'true' || steps.dotnet.outputs.findings == 'true' || steps.verdict.outcome == 'failure')
+        run: exit 1

@@ -1,0 +1,4 @@
+{
+  "tests": ["tests/static/*.sh", "!tests/static/lib.sh", "tests/terraform/*.sh"],
+  "runner": "devbox run -- bash"
+}

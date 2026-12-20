@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - "*.md"
+
+permissions: {}
+
+jobs:
+  checks:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/checks.yml@1234567890abcdef1234567890abcdef12345678 # v1.0.0
+    with:
+      language: ""
+      manifest: ""

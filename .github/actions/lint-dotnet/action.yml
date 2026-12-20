@@ -1,0 +1,58 @@
+name: lint-dotnet
+description: Check C# formatting with dotnet format using the project's SDK, and audit the locked NuGet dependencies
+inputs:
+  working-directory:
+    description: Directory containing global.json and exactly one .sln, .slnx or .csproj, each project with its packages.lock.json
+    default: .
+outputs:
+  findings:
+    description: Whether dotnet format or the dependency audit reported a finding
+    value: ${{ (steps.format.outcome == 'failure' || steps.audit.outcome == 'failure') && 'true' || 'false' }}
+runs:
+  using: composite
+  steps:
+    - name: Check the .NET project files
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        if ! jq -e '.sdk.version | test("^[0-9]+\\.[0-9]+\\.[0-9]+$")' global.json >/dev/null 2>&1; then
+          echo "::error::global.json doit fixer le SDK (sdk.version = \"X.Y.Z\", suivi par Renovate)"
+          exit 1
+        fi
+        targets=$(find . -maxdepth 1 -type f \( -name '*.sln' -o -name '*.slnx' -o -name '*.csproj' \) | wc -l)
+        if [ "$targets" -ne 1 ]; then
+          echo "::error::$PWD doit contenir exactement un .sln, .slnx ou .csproj ($targets trouvés)"
+          exit 1
+        fi
+        missing=$(find . -name '*.csproj' -not -path '*/bin/*' -not -path '*/obj/*' -execdir test ! -f packages.lock.json \; -print)
+        if [ -n "$missing" ]; then
+          echo "::error::packages.lock.json absent à côté de : $missing (RestorePackagesWithLockFile)"
+          exit 1
+        fi
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+      with:
+        global-json-file: ${{ inputs.working-directory }}/global.json
+
+    # L'audit a son étape : ici une alerte NuGetAudit mise en erreur par le projet arrêterait le job sans constat.
+    - name: Install the locked dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: dotnet restore --locked-mode -p:NuGetAudit=false
+
+    - name: dotnet format
+      id: format
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      run: dotnet format --verify-no-changes --no-restore
+
+    # `dotnet list package --vulnerable` rend 0 même sur une vulnérabilité : la restauration en erreur rend le verdict,
+    # et respecte les NuGetAuditSuppress du projet.
+    - name: Dependency audit
+      id: audit
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      run: dotnet restore --force --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all '-warnaserror:NU1901;NU1902;NU1903;NU1904'

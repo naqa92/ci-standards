@@ -1,0 +1,61 @@
+name: lint-python
+description: Check Python source and audit the locked dependencies
+inputs:
+  working-directory:
+    description: Directory containing pyproject.toml and uv.lock
+    default: .
+  audit-ignore:
+    description: Advisory IDs ignored until a fix exists, separated by blanks
+    default: ""
+outputs:
+  findings:
+    description: Whether ruff or the dependency audit reported a finding
+    value: ${{ (steps.ruff.outcome == 'failure' || steps.audit.outcome == 'failure') && 'true' || 'false' }}
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      shell: bash
+      env:
+        UV_VERSION: 0.13.15
+        UV_SHA256: 0bfe1e1319fcf977189b2cae1e39de6525f9412714a580b5c6d209d03e7dceab
+      run: |
+        curl -fsSL -o "$RUNNER_TEMP/uv.tgz" \
+          "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-unknown-linux-gnu.tar.gz"
+        echo "$UV_SHA256  $RUNNER_TEMP/uv.tgz" | sha256sum -c -
+        mkdir "$RUNNER_TEMP/uv-bin"
+        tar -xzf "$RUNNER_TEMP/uv.tgz" -C "$RUNNER_TEMP/uv-bin" --strip-components=1
+
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        export PATH="$RUNNER_TEMP/uv-bin:$PATH"
+        uv sync --frozen
+        if ! test -x "$(uv run --no-sync python -c 'import sys; print(sys.prefix)')/bin/ruff"; then
+          echo "::error::ruff est absent de l'environnement synchronisé : l'ajouter au groupe dev du lock (uv add --dev ruff)"
+          exit 1
+        fi
+
+    - name: ruff
+      id: ruff
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      run: |
+        export PATH="$RUNNER_TEMP/uv-bin:$PATH"
+        uv run --no-sync ruff check .
+        uv run --no-sync ruff format --check .
+
+    - name: Dependency audit
+      id: audit
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      continue-on-error: true
+      env:
+        AUDIT_IGNORE: ${{ inputs.audit-ignore }}
+      run: |
+        export PATH="$RUNNER_TEMP/uv-bin:$PATH"
+        args=()
+        for id in $AUDIT_IGNORE; do args+=(--ignore-until-fixed "$id"); done
+        uv audit --frozen "${args[@]}"

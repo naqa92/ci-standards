@@ -1,0 +1,98 @@
+name: lint-node
+description: Check formatting with the locked Prettier version
+inputs:
+  working-directory:
+    description: Directory containing package.json and the lockfile
+    default: .
+outputs:
+  findings:
+    description: Whether Prettier reported formatting differences
+    value: ${{ steps.format.outcome == 'failure' && 'true' || 'false' }}
+runs:
+  using: composite
+  steps:
+    - name: Install locked dependencies
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COREPACK_DEFAULT_TO_LATEST: '0'
+        COREPACK_ENABLE_AUTO_PIN: '0'
+      run: |
+        locks=()
+        for lock in package-lock.json pnpm-lock.yaml yarn.lock; do
+          if [[ -f "$lock" ]]; then locks+=("$lock"); fi
+        done
+        if [[ ! -f package.json || "${#locks[@]}" != 1 ]]; then
+          echo "::error::Le dossier doit contenir package.json et exactement un lockfile (npm, pnpm ou yarn)."
+          exit 1
+        fi
+
+        prettier=(./node_modules/.bin/prettier)
+        format_args=(--check .)
+        corepack=(npm exec --yes --package=corepack@0.37.0 -- corepack)
+        case "${locks[0]}" in
+          package-lock.json)
+            npm ci --include=dev --ignore-scripts
+            ;;
+          pnpm-lock.yaml)
+            "${corepack[@]}" pnpm install --frozen-lockfile --prod=false --ignore-scripts
+            ;;
+          yarn.lock)
+            yarn=("${corepack[@]}" yarn)
+            if grep -qx '# yarn lockfile v1' yarn.lock; then
+              "${yarn[@]}" install --frozen-lockfile --production=false --ignore-scripts
+              prettier=("$("${yarn[@]}" bin prettier)")
+            else
+              if [[ $(node -p 'Boolean(require("./package.json").packageManager || require("./package.json").devEngines?.packageManager?.version)') == false ]]; then
+                yarn=("${corepack[@]}" yarn@4.17.1)
+              fi
+              # Exclure les artefacts ajoutés par Yarn et garder les fichiers du checkout.
+              for artifact in .pnp.js .pnp.cjs .pnp.data.json .pnp.loader.mjs; do
+                if [[ ! -e "$artifact" && ! -L "$artifact" ]]; then
+                  format_args+=("!./$artifact")
+                fi
+              done
+              yarn_version=$("${yarn[@]}" --version)
+              case "$yarn_version" in
+                2.[0-3].*)
+                  echo "::error::Yarn 2.4 ou ultérieur est requis pour désactiver tous les scripts d’installation sur Yarn Berry."
+                  exit 1
+                  ;;
+                2.*) "${yarn[@]}" install --immutable --skip-builds ;;
+                *) "${yarn[@]}" install --immutable --mode=skip-build ;;
+              esac
+              "${yarn[@]}" bin prettier >/dev/null
+              prettier=("${yarn[@]}" run -B prettier)
+            fi
+            ;;
+        esac
+
+        if [[ "${prettier[0]}" == */* && ! -x "${prettier[0]}" ]]; then
+          echo "::error::Prettier est absent des dépendances installées."
+          exit 1
+        fi
+        printf '%s\0' "${prettier[@]}" "${format_args[@]}" > "$RUNNER_TEMP/lint-node-prettier"
+
+    - name: Run Prettier
+      id: prettier
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        COREPACK_DEFAULT_TO_LATEST: '0'
+        COREPACK_ENABLE_AUTO_PIN: '0'
+      run: |
+        mapfile -d '' -t prettier < "$RUNNER_TEMP/lint-node-prettier"
+        status=0
+        "${prettier[@]}" || status=$?
+        case "$status" in
+          0) ;;
+          1) echo "differences=true" >> "$GITHUB_OUTPUT" ;;
+          *) exit "$status" ;;
+        esac
+
+    - name: Record formatting differences
+      id: format
+      shell: bash
+      if: steps.prettier.outputs.differences == 'true'
+      continue-on-error: true
+      run: exit 1

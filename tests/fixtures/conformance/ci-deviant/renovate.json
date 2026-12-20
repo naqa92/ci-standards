@@ -1,0 +1,17 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["github>naqa92/ci-standards"],
+  "packageRules": [
+    {
+      "description": "OpenTelemetry — une seule PR",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["opentelemetry-**"],
+      "groupName": "opentelemetry"
+    },
+    {
+      "description": "Devbox — disabled (nix packaging breakage risk)",
+      "matchManagers": ["devbox"],
+      "enabled": false
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+apiVersion: example.org/v1
+kind: App
+metadata:
+  name: demo-app
+spec:
+  image: ghcr.io/example-org/old-image:0.2.14
+  hostname: demo-app.example.org
+  replicas: 2

@@ -1,0 +1,7 @@
+{
+  "name": "format-fixture",
+  "private": true,
+  "devDependencies": {
+    "prettier": "2.8.8"
+  }
+}

@@ -1,0 +1,136 @@
+name: self-test-checks
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-checks.yml
+      - .github/workflows/checks.yml
+      - .github/actions/secrets-scan/**
+      - .github/actions/lint-python/**
+      - .github/actions/lint-node/**
+      - .github/actions/lint-go/**
+      - .github/actions/lint-rust/**
+      - .github/actions/lint-dotnet/**
+      - .github/actions/version/**
+      - .github/actions/conformance/**
+      - default.json
+      - tests/fixtures/conformance/checks-conforme/**
+      - tests/fixtures/lint/clean/**
+      - tests/fixtures/lint-go/clean/**
+      - tests/fixtures/lint-rust/clean/**
+      - tests/fixtures/lint-dotnet/clean/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-checks.yml
+      - .github/workflows/checks.yml
+      - .github/actions/secrets-scan/**
+      - .github/actions/lint-python/**
+      - .github/actions/lint-node/**
+      - .github/actions/lint-go/**
+      - .github/actions/lint-rust/**
+      - .github/actions/lint-dotnet/**
+      - .github/actions/version/**
+      - .github/actions/conformance/**
+      - default.json
+      - tests/fixtures/conformance/checks-conforme/**
+      - tests/fixtures/lint/clean/**
+      - tests/fixtures/lint-go/clean/**
+      - tests/fixtures/lint-rust/clean/**
+      - tests/fixtures/lint-dotnet/clean/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks-fixture:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/checks.yml
+    with:
+      language: python
+      working-directory: tests/fixtures/lint/clean
+      manifest: tests/fixtures/lint/clean/pyproject.toml
+      tag-prefix: fxc-v
+      fail-on-findings: false
+      check-release: false
+
+  checks-conforme:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/checks.yml
+    with:
+      language: ''
+      manifest: ''
+      working-directory: tests/fixtures/conformance/checks-conforme
+      check-release: false
+
+  checks-go:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/checks.yml
+    with:
+      language: go
+      manifest: ''
+      working-directory: tests/fixtures/lint-go/clean
+      fail-on-findings: false
+      check-release: false
+
+  checks-rust:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/checks.yml
+    with:
+      language: rust
+      manifest: ''
+      working-directory: tests/fixtures/lint-rust/clean
+      fail-on-findings: false
+      check-release: false
+
+  checks-dotnet:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/checks.yml
+    with:
+      language: dotnet
+      manifest: ''
+      working-directory: tests/fixtures/lint-dotnet/clean
+      fail-on-findings: false
+      check-release: false
+
+  checks-outputs:
+    if: github.repository == 'naqa92/ci-standards'
+    needs: [checks-fixture, checks-conforme, checks-go, checks-rust, checks-dotnet]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      SECRETS_FINDINGS: ${{ needs.checks-fixture.outputs.secrets-findings }}
+      LINT_FINDINGS: ${{ needs.checks-fixture.outputs.lint-findings }}
+      CONFORMANCE_FINDINGS: ${{ needs.checks-fixture.outputs.conformance-findings }}
+      VERSION: ${{ needs.checks-fixture.outputs.version }}
+      CONFORME_FINDINGS: ${{ needs.checks-conforme.outputs.conformance-findings }}
+      GO_LINT_FINDINGS: ${{ needs.checks-go.outputs.lint-findings }}
+      GO_SECRETS_FINDINGS: ${{ needs.checks-go.outputs.secrets-findings }}
+      GO_CONFORMANCE_FINDINGS: ${{ needs.checks-go.outputs.conformance-findings }}
+      RUST_LINT_FINDINGS: ${{ needs.checks-rust.outputs.lint-findings }}
+      RUST_SECRETS_FINDINGS: ${{ needs.checks-rust.outputs.secrets-findings }}
+      RUST_CONFORMANCE_FINDINGS: ${{ needs.checks-rust.outputs.conformance-findings }}
+      DOTNET_LINT_FINDINGS: ${{ needs.checks-dotnet.outputs.lint-findings }}
+      DOTNET_SECRETS_FINDINGS: ${{ needs.checks-dotnet.outputs.secrets-findings }}
+      DOTNET_CONFORMANCE_FINDINGS: ${{ needs.checks-dotnet.outputs.conformance-findings }}
+    steps:
+      - name: Verify the outputs of the grouped call
+        run: |
+          test "$SECRETS_FINDINGS" = false
+          test "$LINT_FINDINGS" = false
+          test "$CONFORMANCE_FINDINGS" = true
+          test "$VERSION" = 0.1.0
+          test "$CONFORME_FINDINGS" = false
+          test "$GO_LINT_FINDINGS" = false
+          test "$GO_SECRETS_FINDINGS" = false
+          test "$GO_CONFORMANCE_FINDINGS" = true
+          test "$RUST_LINT_FINDINGS" = false
+          test "$RUST_SECRETS_FINDINGS" = false
+          test "$RUST_CONFORMANCE_FINDINGS" = true
+          test "$DOTNET_LINT_FINDINGS" = false
+          test "$DOTNET_SECRETS_FINDINGS" = false
+          test "$DOTNET_CONFORMANCE_FINDINGS" = true

@@ -1,0 +1,90 @@
+name: self-test-conformance
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-conformance.yml
+      - .github/workflows/conformance.yml
+      - .github/actions/conformance/**
+      - default.json
+      - tests/fixtures/conformance/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-conformance.yml
+      - .github/workflows/conformance.yml
+      - .github/actions/conformance/**
+      - default.json
+      - tests/fixtures/conformance/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  conformance-conforme:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/conformance.yml
+    with:
+      working-directory: tests/fixtures/conformance/conforme
+      check-release: false
+
+  conformance-ci-deviant:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/conformance.yml
+    with:
+      working-directory: tests/fixtures/conformance/ci-deviant
+      fail-on-findings: false
+      check-release: false
+
+  conformance-renovate-deviant:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/conformance.yml
+    with:
+      working-directory: tests/fixtures/conformance/renovate-deviant
+      fail-on-findings: false
+      check-release: false
+
+  conformance-release-deviant:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/conformance.yml
+    with:
+      working-directory: tests/fixtures/conformance/conforme
+      fail-on-findings: false
+
+  conformance:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [conformance-conforme, conformance-ci-deviant, conformance-renovate-deviant, conformance-release-deviant]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      CONFORME: ${{ needs.conformance-conforme.result }}
+      CI_DEVIANT: ${{ needs.conformance-ci-deviant.result }}
+      RENOVATE_DEVIANT: ${{ needs.conformance-renovate-deviant.result }}
+      RELEASE_DEVIANT: ${{ needs.conformance-release-deviant.result }}
+      CONFORME_FINDINGS: ${{ needs.conformance-conforme.outputs.findings }}
+      CI_DEVIANT_FINDINGS: ${{ needs.conformance-ci-deviant.outputs.findings }}
+      RENOVATE_DEVIANT_FINDINGS: ${{ needs.conformance-renovate-deviant.outputs.findings }}
+      RELEASE_DEVIANT_FINDINGS: ${{ needs.conformance-release-deviant.outputs.findings }}
+    steps:
+      - name: Conforming app reports no finding, deviating ci.yml, renovate.json and release tag report one
+        run: |
+          test "$CONFORME" = success
+          test "$CI_DEVIANT" = success
+          test "$RENOVATE_DEVIANT" = success
+          test "$RELEASE_DEVIANT" = success
+          test "$CONFORME_FINDINGS" = false
+          test "$CI_DEVIANT_FINDINGS" = true
+          test "$RENOVATE_DEVIANT_FINDINGS" = true
+          test "$RELEASE_DEVIANT_FINDINGS" = true

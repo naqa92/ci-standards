@@ -1,0 +1,234 @@
+name: build-scan-push
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version tag of the image, pushed next to latest
+        type: string
+        required: true
+      context:
+        description: Docker build context
+        type: string
+        required: false
+        default: .
+      dockerfile:
+        description: Dockerfile path from the repository root (defaults to Dockerfile in the context)
+        type: string
+        required: false
+      image-name:
+        description: Image path under the caller's GHCR owner (defaults to the repository name)
+        type: string
+        required: false
+      platforms:
+        description: Comma-separated Docker platforms (defaults to the runner platform)
+        type: string
+        required: false
+      build-args:
+        description: Docker build arguments, one KEY=value per line
+        type: string
+        required: false
+        default: ""
+      push:
+        description: Push the image to GHCR on the caller's main branch; false is reserved for the self-test
+        type: boolean
+        required: false
+        default: true
+      fail-on-findings:
+        description: Fail the job when the scan finds a fixed HIGH or CRITICAL vulnerability; false is reserved for the self-test
+        type: boolean
+        required: false
+        default: true
+    outputs:
+      findings:
+        description: "'true' when the scan found a fixed HIGH or CRITICAL vulnerability, else 'false'"
+        value: ${{ jobs.build-scan.outputs.findings }}
+
+permissions: {}
+
+jobs:
+  build-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      findings: ${{ steps.scan.outcome == 'failure' && 'true' || 'false' }}
+      imageid: ${{ steps.identity.outputs.imageid }}
+      artifact: ${{ steps.transfer.outputs.artifact }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: inputs.platforms != '' && inputs.platforms != 'linux/amd64'
+        uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+
+      - if: inputs.platforms != '' && inputs.platforms != 'linux/amd64'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - id: builder
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          platforms: ${{ inputs.platforms }}
+          provenance: false
+          build-args: ${{ inputs.build-args }}
+          tags: build-scan-push:scan
+          push: false
+          load: true
+
+      # Après le chargement, les couches du builder doublonnent celles du moteur Docker.
+      - name: Free BuildKit cache before extracting image layers
+        id: prune
+        if: inputs.platforms != '' && inputs.platforms != 'linux/amd64'
+        env:
+          BUILDER: ${{ steps.builder.outputs.name }}
+        run: docker buildx prune --builder "${BUILDER:?}" --all --force
+
+      - name: Install Grype
+        id: grype
+        uses: anchore/scan-action/download-grype@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          grype-version: v0.122.1
+
+      - name: Update the vulnerability database
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: '"$GRYPE" db update'
+
+      - name: Scan
+        id: scan
+        continue-on-error: true
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+          GRYPE_DB_AUTO_UPDATE: "false"
+          IMAGE: build-scan-push:scan
+          PLATFORMS: ${{ inputs.platforms }}
+        shell: bash
+        run: |
+          scan() {
+            local status=0
+            "$GRYPE" "$1" --only-fixed --fail-on high || status=$?
+            case "$status" in
+              0) ;;
+              2) findings=true ;;
+              *) exit "$status" ;;
+            esac
+          }
+
+          findings=false
+          if [[ -z "${PLATFORMS:-}" ]]; then
+            scan "$IMAGE"
+          else
+            # Grype scans one platform per archive.
+            archive="$(mktemp)"
+            trap 'rm -f "$archive"' EXIT
+            mapfile -t platforms < <(tr ',' '\n' <<< "$PLATFORMS")
+            for platform in "${platforms[@]}"; do
+              docker image save --platform "${platform//[[:space:]]/}" -o "$archive" "$IMAGE"
+              scan "docker-archive:$archive"
+            done
+          fi
+          if "$findings"; then
+            echo "findings=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+            exit 2
+          fi
+
+      - name: Fail on scan error
+        if: steps.scan.outcome == 'failure' && steps.scan.outputs.findings != 'true'
+        run: exit 1
+
+      - name: Record vulnerability findings
+        if: steps.scan.outputs.findings == 'true'
+        run: echo "Grype found fixed HIGH or CRITICAL vulnerabilities"
+
+      - name: Identify the scanned image transfer
+        id: transfer
+        if: inputs.push && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.scan.outcome == 'success'
+        env:
+          IMAGE_NAME: ${{ inputs.image-name || github.event.repository.name }}
+        run: |
+          key="$(printf '%s' "${IMAGE_NAME,,}" | sha256sum)"
+          echo "artifact=build-scan-push-${GITHUB_RUN_ATTEMPT:-1}-${key%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Identify the scanned image
+        id: identity
+        if: inputs.push && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.scan.outcome == 'success'
+        run: |
+          loaded="$(docker image inspect -f '{{.Id}}' build-scan-push:scan)"
+          echo "imageid=$loaded" >> "$GITHUB_OUTPUT"
+
+      - name: Export the scanned image
+        if: inputs.push && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.scan.outcome == 'success'
+        run: docker save build-scan-push:scan -o "$RUNNER_TEMP/image.tar"
+
+      - name: Upload the scanned image
+        if: inputs.push && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.scan.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.transfer.outputs.artifact }}
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.scan.outcome == 'failure'
+        run: exit 1
+
+  push:
+    needs: [build-scan]
+    if: inputs.push && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-scan.outputs.findings != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - if: inputs.platforms != '' && inputs.platforms != 'linux/amd64'
+        uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
+        with:
+          daemon-config: '{"features":{"containerd-snapshotter":true}}'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build-scan.outputs.artifact }}
+          path: ${{ runner.temp }}
+
+      - name: Load the scanned image
+        run: docker load -i "$RUNNER_TEMP/image.tar"
+
+      - name: Check the loaded image is the scanned one
+        env:
+          EXPECTED_ID: ${{ needs.build-scan.outputs.imageid }}
+        run: |
+          loaded="$(docker image inspect -f '{{.Id}}' build-scan-push:scan)"
+          if [ "$loaded" != "$EXPECTED_ID" ]; then
+            echo "Loaded image $loaded differs from the scanned image $EXPECTED_ID" >&2
+            exit 1
+          fi
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Push
+        env:
+          VERSION: ${{ inputs.version }}
+          IMAGE_NAME: ${{ inputs.image-name || github.event.repository.name }}
+        run: |
+          set -eo pipefail
+          name="ghcr.io/${GITHUB_REPOSITORY%%/*}/$IMAGE_NAME"
+          IMAGE="${name,,}"
+          docker tag build-scan-push:scan "$IMAGE:$VERSION"
+          docker tag build-scan-push:scan "$IMAGE:latest"
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:latest"

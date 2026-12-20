@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Tests statiques sur le commit poussé : le pre-commit les laisse passer pour qu'un test rouge se commite.
+set -euo pipefail
+unset $(git rev-parse --local-env-vars)
+root=$(git rev-parse --show-toplevel)
+zero=0000000000000000000000000000000000000000
+while read -r _ sha _ remote_sha; do
+  [ "$sha" = "$zero" ] && continue
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha" 2>/dev/null &&
+    git diff --quiet "$remote_sha" "$sha" -- . ':!docs'; then
+    continue
+  fi
+  if [ "$sha" = "$(git rev-parse HEAD)" ] && git diff --quiet HEAD; then
+    bash "$root/scripts/static-tests.sh" "$root"
+  else
+    wt=$(mktemp -d)
+    git worktree add -q --detach "$wt" "$sha"
+    trap 'git worktree remove --force "$wt"' EXIT
+    bash "$root/scripts/static-tests.sh" "$wt"
+  fi
+done

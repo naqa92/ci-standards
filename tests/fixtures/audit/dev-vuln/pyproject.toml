@@ -1,0 +1,8 @@
+[project]
+name = "fixture-audit-dev-vuln"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["jinja2==3.1.6"]
+
+[dependency-groups]
+dev = ["pygments==2.15.0", "ruff==0.8.6"]

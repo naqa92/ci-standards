@@ -1,0 +1,43 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits", "group:allNonMajor"],
+  "timezone": "Europe/Paris",
+  "schedule": ["* 0-5 * * 1"],
+  "updateNotScheduled": false,
+  "packageRules": [
+    {
+      "description": "Grouper les GitHub Actions",
+      "matchManagers": ["github-actions"],
+      "groupName": "github-actions"
+    },
+    {
+      "description": "Python — attendre 3j (patch)",
+      "matchManagers": ["pep621"],
+      "matchUpdateTypes": ["patch"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "Python — attendre 7j (minor/major)",
+      "matchManagers": ["pep621"],
+      "matchUpdateTypes": ["minor", "major"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "OpenTelemetry — une seule PR",
+      "matchManagers": ["pep621"],
+      "matchPackageNames": ["opentelemetry-**"],
+      "groupName": "opentelemetry"
+    },
+    {
+      "description": "Devbox — disabled (nix packaging breakage risk)",
+      "matchManagers": ["devbox"],
+      "enabled": false
+    },
+    {
+      "description": "Own image — version gérée par CI",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/example-org/demo-app"],
+      "enabled": false
+    }
+  ]
+}

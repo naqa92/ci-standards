@@ -1,0 +1,75 @@
+name: self-test-lint-node
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-lint-node.yml
+      - .github/workflows/lint-node.yml
+      - .github/actions/lint-node/**
+      - tests/fixtures/lint-node/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-lint-node.yml
+      - .github/workflows/lint-node.yml
+      - .github/actions/lint-node/**
+      - tests/fixtures/lint-node/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint-node-npm:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/lint-node.yml
+    with:
+      working-directory: tests/fixtures/lint-node/npm
+
+  lint-node-pnpm:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/lint-node.yml
+    with:
+      working-directory: tests/fixtures/lint-node/pnpm
+
+  lint-node-yarn:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/lint-node.yml
+    with:
+      working-directory: tests/fixtures/lint-node/yarn
+
+  lint-node-badformat:
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/lint-node.yml
+    with:
+      working-directory: tests/fixtures/lint-node/npm-badformat
+      fail-on-findings: false
+
+  lint-node:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [lint-node-npm, lint-node-pnpm, lint-node-yarn, lint-node-badformat]
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      NPM_RESULT: ${{ needs.lint-node-npm.result }}
+      PNPM_RESULT: ${{ needs.lint-node-pnpm.result }}
+      YARN_RESULT: ${{ needs.lint-node-yarn.result }}
+      BADFORMAT_RESULT: ${{ needs.lint-node-badformat.result }}
+      NPM_FINDINGS: ${{ needs.lint-node-npm.outputs.findings }}
+      PNPM_FINDINGS: ${{ needs.lint-node-pnpm.outputs.findings }}
+      YARN_FINDINGS: ${{ needs.lint-node-yarn.outputs.findings }}
+      BADFORMAT_FINDINGS: ${{ needs.lint-node-badformat.outputs.findings }}
+    steps:
+      - name: Check formatting verdicts
+        run: |
+          test "$NPM_RESULT" = success
+          test "$PNPM_RESULT" = success
+          test "$YARN_RESULT" = success
+          test "$BADFORMAT_RESULT" = success
+          test "$NPM_FINDINGS" = false
+          test "$PNPM_FINDINGS" = false
+          test "$YARN_FINDINGS" = false
+          test "$BADFORMAT_FINDINGS" = true

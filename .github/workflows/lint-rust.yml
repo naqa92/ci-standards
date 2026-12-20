@@ -1,0 +1,43 @@
+name: lint-rust
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory of the Rust project (Cargo.toml, Cargo.lock and rust-toolchain.toml)
+        type: string
+        required: false
+        default: .
+      fail-on-findings:
+        description: Fail the job when rustfmt, clippy or the dependency audit reports a finding; false is reserved for the self-test
+        type: boolean
+        required: false
+        default: true
+    outputs:
+      findings:
+        description: "'true' when rustfmt, clippy or the dependency audit reported a finding, else 'false'"
+        value: ${{ jobs.lint-rust.outputs.findings }}
+
+permissions: {}
+
+jobs:
+  lint-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      findings: ${{ steps.lint.outputs.findings }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/lint-rust
+        id: lint
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.lint.outputs.findings == 'true'
+        run: exit 1

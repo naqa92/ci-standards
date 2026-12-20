@@ -1,0 +1,7 @@
+devbox.lock linguist-generated=true
+.github/actions/conformance/release.txt export-subst
+tests/fixtures/**/package-lock.json linguist-generated=true
+tests/fixtures/**/pnpm-lock.yaml linguist-generated=true
+tests/fixtures/**/yarn.lock linguist-generated=true
+.github/actions/*/uv.lock linguist-generated=true
+tests/fixtures/**/.terraform.lock.hcl linguist-generated=true

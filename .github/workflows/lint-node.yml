@@ -1,0 +1,41 @@
+name: lint-node
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory containing package.json and the lockfile
+        type: string
+        default: .
+      fail-on-findings:
+        description: Fail on formatting differences; false is reserved for the self-test
+        type: boolean
+        default: true
+    outputs:
+      findings:
+        description: "'true' when Prettier reported formatting differences, else 'false'"
+        value: ${{ jobs.lint-node.outputs.findings }}
+
+permissions: {}
+
+jobs:
+  lint-node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      findings: ${{ steps.lint.outputs.findings }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/lint-node
+        id: lint
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.lint.outputs.findings == 'true'
+        run: exit 1

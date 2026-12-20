@@ -1,0 +1,11 @@
+[project]
+name = "fixture-lint-clean"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest==8.3.4", "ruff==0.8.6"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

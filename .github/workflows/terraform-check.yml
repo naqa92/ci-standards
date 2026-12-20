@@ -1,0 +1,43 @@
+name: terraform-check
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory of the Terraform root module
+        type: string
+        required: false
+        default: .
+      fail-on-findings:
+        description: Fail the job when Checkov reports a finding; false by default, the scan is informative
+        type: boolean
+        required: false
+        default: false
+    outputs:
+      findings:
+        description: "'true' when Checkov reported a finding, else 'false'"
+        value: ${{ jobs.terraform-check.outputs.findings }}
+
+permissions: {}
+
+jobs:
+  terraform-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      findings: ${{ steps.check.outputs.findings }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/terraform-check
+        id: check
+        with:
+          working-directory: ${{ inputs.working-directory }}
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.check.outputs.findings == 'true'
+        run: exit 1

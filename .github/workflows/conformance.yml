@@ -1,0 +1,86 @@
+name: conformance
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Directory of the app (its .github/workflows/ci.yml and renovate.json)
+        type: string
+        required: false
+        default: .
+      fail-on-findings:
+        description: Fail the job when the app deviates from the standard; false is reserved for the self-test and rejected outside the ci-standards repository
+        type: boolean
+        required: false
+        default: true
+      check-release:
+        description: Verify that the pinned tag designates the pinned SHA in the ci-standards repository serving the call; false is reserved for the self-test and rejected outside the ci-standards repository
+        type: boolean
+        required: false
+        default: true
+    outputs:
+      findings:
+        description: "'true' when ci.yml or renovate.json deviates from the standard, else 'false'"
+        value: ${{ jobs.conformance.outputs.findings }}
+
+permissions: {}
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      findings: ${{ steps.verdict.outcome == 'failure' && 'true' || 'false' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install jactionlint
+        env:
+          JACTIONLINT_VERSION: 2.7.1
+          JACTIONLINT_SHA256: 4aea8bb6a67b0a08820d6990a9abcede410ceff0b357d51ae6c854840a53fdbb
+        run: |
+          set -eo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/jactionlint.tgz" \
+            "https://github.com/jdx/jactionlint/releases/download/v${JACTIONLINT_VERSION}/jactionlint_${JACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "$JACTIONLINT_SHA256  $RUNNER_TEMP/jactionlint.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/jactionlint.tgz" -C "$RUNNER_TEMP/bin" jactionlint
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Reject fail-on-findings false outside ci-standards
+        if: "(!inputs.fail-on-findings || !inputs.check-release) && github.repository != 'naqa92/ci-standards'"
+        run: |
+          echo "::error::fail-on-findings: false and check-release: false are reserved for the self-test of ci-standards"
+          exit 1
+
+      - name: Restore .github of a fixture
+        env:
+          APP_DIR: ${{ inputs.working-directory }}
+        run: |
+          if [ -d "$APP_DIR/github" ] && [ ! -e "$APP_DIR/.github" ]; then
+            mv "$APP_DIR/github" "$APP_DIR/.github"
+          fi
+
+      - name: Judges
+        id: judges
+        continue-on-error: true
+        uses: $/.github/actions/conformance
+        with:
+          path: ${{ inputs.working-directory }}
+          check-release: ${{ inputs.check-release }}
+
+      - name: Verdict
+        id: verdict
+        continue-on-error: true
+        env:
+          JUDGES: ${{ steps.judges.outcome }}
+        run: test "$JUDGES" != failure
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.verdict.outcome == 'failure'
+        run: exit 1
