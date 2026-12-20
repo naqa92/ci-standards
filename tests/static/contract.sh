@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # Surface publique : un reusable workflow par bloc ; tout nouveau bloc figure dans cette liste.
-expected=(conformance publish-chart deploy-cloudflare lint-node secrets-scan lint-python lint-go lint-rust lint-dotnet version build-scan-push release update-gitops checks terraform-check gitops-validate)
+expected=(conformance publish-chart deploy-cloudflare lint-node secrets-scan lint-python lint-go lint-rust lint-dotnet version build-scan-push release update-gitops checks terraform-check gitops-validate argocd-diff-preview)
 
 
 for name in "${expected[@]}"; do
