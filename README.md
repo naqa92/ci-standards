@@ -601,6 +601,8 @@ jobs:
 
 Sur une PR issue du même dépôt, compare le commit de base au merge proposé par GitHub avec argocd-diff-preview v0.2.20 épinglé par digest. Un job en lecture seule rend le diff. Avant de créer ou de mettre à jour le commentaire du bot, le second job vérifie que le rendu correspond à la tête courante de la PR.
 
+Le rendu épingle le chart Argo CD à la version `10.20.12` et récupère Redis depuis `docker.io/library/redis` avec le tag fourni par ce chart.
+
 | | |
 |---|---|
 | Inputs | `file-regex` (optionnel, vide par défaut) filtre les fichiers YAML des Applications et ApplicationSets par chemin relatif à la racine du dépôt. |
