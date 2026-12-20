@@ -89,3 +89,4 @@ jobs:
           devbox run -- bash tests/gitops-validate/parity.sh invalid-schema
           devbox run -- bash tests/gitops-validate/parity.sh locked-helm
           devbox run -- bash tests/gitops-validate/parity.sh checkov
+          devbox run -- bash tests/gitops-validate/parity.sh checkov-applicationset

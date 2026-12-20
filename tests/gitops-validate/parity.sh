@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../static/lib.sh"
 
 only=${1:-all}
-case "$only" in all|clean|locked-helm|lint-config|invalid-schema|checkov) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
+case "$only" in all|clean|locked-helm|lint-config|invalid-schema|checkov|checkov-applicationset) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
 name=gitops-validate
 workflow=.github/workflows/$name.yml
 [ -f "$workflow" ] || { err "$only : $workflow absent"; exit "$fail"; }
@@ -28,6 +28,8 @@ replay() {
     {"working-directory": $dir} + (if $blocking then {"fail-on-findings": true} else {} end)
   ')
   log=$work/$scenario.log
+  touch "$log"
+  chmod 0600 "$log"
   if ! node "$root/tests/checks/replay.mjs" "$root" "$workspace" "$work" "$name" "$inputs" >"$work/$scenario.json" 2>"$log"; then
     cat "$log" >&2
     err "$scenario : rejeu interrompu"
@@ -136,6 +138,23 @@ YAML
   expect_result checkov-unavailable failure
   jq -e '(.outputs.findings // "") == ""' "$work/checkov-unavailable.json" >/dev/null ||
     err "checkov-unavailable : une panne d’installation produit un verdict de scan"
+fi
+
+if wanted checkov-applicationset; then
+  prepare checkov-applicationset applicationset
+  cp "$fixtures/kustomize/role.yaml" "$workspace/$directory/"
+
+  replay checkov-applicationset
+  expect_result checkov-applicationset success
+  jq -e '.outputs.findings == "true"' "$work/checkov-applicationset.json" >/dev/null ||
+    err "checkov-applicationset : le workflow ne signale aucun constat"
+  grep -E 'CKV_K8S_21.*Role\.default\.reader' "$log" >/dev/null ||
+    err "checkov-applicationset : le constat de namespace du Role voisin est absent"
+
+  replay checkov-applicationset-blocking true
+  expect_result checkov-applicationset-blocking failure
+  jq -e '.outputs.findings == "true"' "$work/checkov-applicationset-blocking.json" >/dev/null ||
+    err "checkov-applicationset-blocking : le workflow doit échouer sur le constat"
 fi
 
 exit "$fail"
