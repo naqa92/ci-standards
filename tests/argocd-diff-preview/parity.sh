@@ -130,15 +130,32 @@ GH
   exit "$fail"
 fi
 
-# Le contrat du conteneur est celui de docs/getting-started/github-actions-workflow.md au tag v0.2.20.
+# Contrat v0.2.20 : docs/getting-started/github-actions-workflow.md, cmd/options.go et Dockerfile.
 cat > "$tmp/bin/docker" <<'DOCKER'
 #!/usr/bin/env bash
 set -euo pipefail
 [ "$1" = run ]
 image=dagandersen/argocd-diff-preview:v0.2.20@sha256:856e34d30b02509adabd24f05af1a12e7e66c561dbb0807f8346e9b3aea3b795
+previous=
 for arg in "$@"; do
+  case "$previous:$arg" in
+    -e:ARGOCD_CHART_VERSION=*|--env:ARGOCD_CHART_VERSION=*)
+      printf '%s\n' "${arg#*=}" >> "$DOCKER_WITNESS/chart-version"
+      ;;
+    -v:*:/argocd-config/values.yaml|-v:*:/argocd-config/values.yaml:*|--volume:*:/argocd-config/values.yaml|--volume:*:/argocd-config/values.yaml:*)
+      values=${arg%%:/argocd-config/values.yaml*}
+      path=$(realpath -e -- "$values" 2>/dev/null) || path=
+      if [[ "$arg" == "$values:/argocd-config/values.yaml:ro" && -f "$path" &&
+        "$path" == "$(realpath -- "$RUNNER_TEMP")/"* && "$path" != "$(realpath -- "$GITHUB_WORKSPACE")/"* ]]; then
+        yq ea -o=json '.' "$path" >> "$DOCKER_WITNESS/argo-values.json"
+      else
+        touch "$DOCKER_WITNESS/invalid-argo-values-mount"
+      fi
+      ;;
+  esac
+  previous=$arg
   case "$arg" in
-    "$image") touch "$DOCKER_WITNESS/rendered" ;;
+    "$image") touch "$DOCKER_WITNESS/rendered"; break ;;
     *:/secrets|*:/secrets:ro)
       directory=${arg%%:/secrets*}
       yq ea -o=json '.' "$directory"/*.y*ml | jq -s '.' > "$DOCKER_WITNESS/credentials.json"
@@ -220,6 +237,13 @@ for private in false true; do
     fi
   else
     [ ! -e "$workspace/credentials.json" ] || err "repo-credentials : le conteneur public reçoit des identifiants"
+  fi
+  { [ -f "$workspace/chart-version" ] && [ "$(cat "$workspace/chart-version")" = 10.20.12 ]; } ||
+    err "repo-credentials : ARGOCD_CHART_VERSION=10.20.12 absent ou différent (private=$private)"
+  if [ ! -f "$workspace/argo-values.json" ] || [ -e "$workspace/invalid-argo-values-mount" ]; then
+    err "repo-credentials : montage du fichier temporaire sur /argocd-config/values.yaml en lecture seule absent ou invalide (private=$private)"
+  elif ! jq -es '. == [{redis:{image:{repository:"docker.io/library/redis"}}}]' "$workspace/argo-values.json" >/dev/null; then
+    err "repo-credentials : seule la source officielle de Redis doit être surchargée (private=$private)"
   fi
 done
 
