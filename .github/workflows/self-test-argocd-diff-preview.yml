@@ -97,8 +97,8 @@ jobs:
             | select(length == 1) | .[0] | {id,body}
             | select((.id | tostring) == $id)
             | select(.body | contains("synthetic-second")
-              and test("^-[[:blank:]]*fixture: rendered-value-before$"; "m")
-              and test("^\\+[[:blank:]]*fixture: rendered-value-second$"; "m")
+              and any(split("\n")[]; test("^-[[:blank:]]*fixture: rendered-value-before$"))
+              and any(split("\n")[]; test("^\\+[[:blank:]]*fixture: rendered-value-second$"))
               and (contains("rendered-value-first") | not))
           ' <<< "$comments")
           printf 'argocd-diff-proof-second %s\n' "$record"
