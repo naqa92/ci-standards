@@ -111,5 +111,5 @@ const result = replay(job.steps, inputs, github, variables({ ...workflow.env, ..
 const outputs = variables(job.outputs, result.render);
 const boundary = expressions(inputs, {}, github, { jobs: { [jobName]: { outputs } }, runner, env });
 console.log(JSON.stringify({ result: result.outcome, steps: journal, outputs: variables(
-  Object.fromEntries(Object.entries(call.outputs).map(([key, spec]) => [key, spec.value])), boundary.render,
+  Object.fromEntries(Object.entries(call.outputs ?? {}).map(([key, spec]) => [key, spec.value])), boundary.render,
 ) }));

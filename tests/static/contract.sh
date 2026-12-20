@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # Surface publique : un reusable workflow par bloc ; tout nouveau bloc figure dans cette liste.
-expected=(conformance publish-chart deploy-cloudflare lint-node secrets-scan lint-python lint-go lint-rust lint-dotnet version build-scan-push release update-gitops checks terraform-check)
+expected=(conformance publish-chart deploy-cloudflare lint-node secrets-scan lint-python lint-go lint-rust lint-dotnet version build-scan-push release update-gitops checks terraform-check gitops-validate)
 
 
 for name in "${expected[@]}"; do
@@ -32,6 +32,12 @@ if [ -f "$f" ]; then
   for output in secrets-findings lint-findings conformance-findings version; do
     [ "$(yq ".on.workflow_call.outputs | has(\"$output\")" "$f")" = true ] || err "$f : sortie '$output' absente"
   done
+fi
+
+f=.github/workflows/gitops-validate.yml
+if [ -f "$f" ]; then
+  [ "$(yq '.on.workflow_call.inputs."working-directory".type' "$f")" = string ] || err "$f : input 'working-directory' (string) absent"
+  [ "$(yq '.on.workflow_call | has("secrets")' "$f")" = false ] || err "$f : aucun secret déclaré"
 fi
 
 # terraform-check : un répertoire et un mode de blocage en entrée, la présence de trouvailles en sortie, aucun secret.

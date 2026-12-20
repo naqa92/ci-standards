@@ -64,6 +64,14 @@ for f in "${selftest_files[@]}"; do
       if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test chart"; fi
     done
   fi
+  if [ "$name" = self-test-gitops-validate ]; then
+    needed+=(.github/workflows/gitops-validate.yml devbox.json devbox.lock
+      tests/static/lib.sh tests/checks/replay.mjs tests/checks/expressions.mjs tests/gitops-validate/parity.sh)
+    while IFS= read -r fixture; do needed+=("$fixture"); done < <(git ls-files -- tests/fixtures/gitops-validate)
+    for unrelated in README.md tests/fixtures/lint/clean/app.py .github/workflows/lint-python.yml; do
+      if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test GitOps"; fi
+    done
+  fi
   if [ "$name" = self-test-terraform-check ]; then
     needed+=(.github/workflows/terraform-check.yml tests/fixtures/terraform/clean/main.tf tests/fixtures/terraform/badformat/main.tf
       tests/fixtures/terraform/badformat/modules/x/main.tf tests/fixtures/terraform/invalid/main.tf tests/fixtures/terraform/misconfig/main.tf

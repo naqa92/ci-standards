@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # Workflows propres attendus : tout workflow propre ajouté figure dans cette liste.
-required=(lint self-test-secrets-scan self-test-lint-python self-test-lint-go self-test-lint-rust self-test-lint-dotnet self-test-version self-test-conformance self-test-build-scan-push self-test-terraform-check)
+required=(lint self-test-secrets-scan self-test-lint-python self-test-lint-go self-test-lint-rust self-test-lint-dotnet self-test-version self-test-conformance self-test-build-scan-push self-test-terraform-check self-test-gitops-validate)
 
 
 for name in "${required[@]}"; do

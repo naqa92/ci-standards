@@ -47,6 +47,24 @@ if [[ -f "$checks_test" && ( -z "$target" || "$target" = checks ) ]]; then
 fi
 [ "$target" != checks ] || exit "$fail"
 
+gitops_test=.github/workflows/self-test-gitops-validate.yml
+if [[ -f "$gitops_test" && ( -z "$target" || "$target" = gitops-validate ) ]]; then
+  calls=$(yq -o=json -I=0 '[.jobs[] | select(.uses == "$/.github/workflows/gitops-validate.yml")]' "$gitops_test")
+  for fixture in raw kustomize helm; do
+    jq -e --arg dir "tests/fixtures/gitops-validate/$fixture" '
+      any(.[]; .with."working-directory" == $dir and ."continue-on-error" != true)
+    ' <<<"$calls" >/dev/null || err "$gitops_test : aucun appel bloquant sur la fixture $fixture"
+  done
+  yq -e '[.jobs[] | select(.secrets != null)] | length == 0' "$gitops_test" >/dev/null ||
+    err "$gitops_test : appel avec des secrets"
+  yq -e '[.jobs[].permissions | .. | select(. == "write" or . == "write-all")] | length == 0' "$gitops_test" >/dev/null ||
+    err "$gitops_test : permission en écriture"
+  yq -e '[.jobs[] | select(."continue-on-error" != true) | .steps[] |
+    select(."continue-on-error" != true and ((.run // "") | test("tests/gitops-validate/parity[.]sh")))] | length > 0' "$gitops_test" >/dev/null ||
+    err "$gitops_test : aucun rejeu bloquant des refus attendus"
+fi
+[ "$target" != gitops-validate ] || exit "$fail"
+
 terraform_test=.github/workflows/self-test-terraform-check.yml
 if [[ -z "$target" || "$target" = terraform-check ]]; then
   [ -f "$terraform_test" ] || err "$terraform_test absent"

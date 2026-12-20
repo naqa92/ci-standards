@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ printf "%s-pod" .Chart.Name }}
+spec:
+  containers:
+    - name: app
+      image: {{ printf "nginx:%s" .Values.tag | quote }}
+      securityContext:
+        allowPrivilegeEscalation: false
