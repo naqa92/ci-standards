@@ -560,6 +560,8 @@ jobs:
 
 Rend le dossier choisi avec Kustomize s’il contient une kustomization, ou avec Helm s’il contient un `Chart.yaml`. Pour les manifests bruts, il lit les fichiers YAML des dossiers visibles sous le dossier choisi. kube-linter et kubeconform vérifient le même rendu avec des binaires dont la version et le SHA-256 sont épinglés. kubeconform consulte les catalogues épinglés Kubernetes et Datree CRDs, qui couvrent notamment les Applications et ApplicationSets ArgoCD. Une erreur de rendu, de lint ou de schéma, y compris un schéma absent ou indisponible, fait échouer le job.
 
+Le workflow et son rejeu utilisent les mêmes binaires `kubectl` et `helm`, avec version et SHA-256 épinglés. Si Helm signale une dépendance manquante et que le chart contient un `Chart.lock`, le bloc lance `helm dependency build --skip-refresh` avant le rendu et vérifie que le verrou est resté identique. Cela permet de partir d’un checkout frais pour un sous-chart local. Les dépendances déjà embarquées dans `charts/` restent utilisables. Le bloc ne configure aucun dépôt Helm HTTP.
+
 kube-linter lit la configuration `.kube-linter.yaml` à la racine du dépôt appelant. En son absence, il applique ses contrôles par défaut avec six exclusions : `no-read-only-root-fs`, `run-as-non-root`, `no-liveness-probe`, `no-readiness-probe`, `unset-cpu-requirements` et `unset-memory-requirements`.
 
 | | |

@@ -22,10 +22,30 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install renderers
+        shell: bash
+        run: |
+          bin="$RUNNER_TEMP/gitops-render-bin"
+          mkdir "$bin"
+          cd "$bin"
+
+          curl --fail --silent --show-error --location --output kubectl \
+            https://dl.k8s.io/release/v1.36.2/bin/linux/amd64/kubectl
+          echo '1e9045ec32bea85da43de85f0065358529ea7c7a152eca78154fba5b58c27d82  kubectl' | sha256sum --check
+          chmod +x kubectl
+
+          curl --fail --silent --show-error --location --output helm.tar.gz \
+            https://get.helm.sh/helm-v4.3.3-linux-amd64.tar.gz
+          echo '6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656  helm.tar.gz' | sha256sum --check
+          tar -xzf helm.tar.gz --strip-components=1 linux-amd64/helm
+          echo "$bin" >> "$GITHUB_PATH"
+
       - name: Render manifests
         shell: bash
         env:
           WORKING_DIRECTORY: ${{ inputs.working-directory }}
+          HELM_REPOSITORY_CONFIG: ${{ runner.temp }}/gitops-helm-repositories.yaml
+          HELM_REPOSITORY_CACHE: ${{ runner.temp }}/gitops-helm-repository-cache
         run: |
           if [[ -z "$WORKING_DIRECTORY" || "$WORKING_DIRECTORY" = /* ]]; then
             echo "working-directory must be a non-empty path relative to the repository root" >&2
@@ -42,6 +62,14 @@ jobs:
           if [[ -f "$directory/kustomization.yaml" || -f "$directory/kustomization.yml" || -f "$directory/Kustomization" ]]; then
             kubectl kustomize "$directory" > "$rendered"
           elif [[ -f "$directory/Chart.yaml" ]]; then
+            if [[ -f "$directory/Chart.lock" ]]; then
+              dependencies=$(helm dependency list "$directory")
+              if grep -Eq $'\tmissing[[:blank:]]*$' <<< "$dependencies"; then
+                lock_checksum=$(sha256sum -- "$directory/Chart.lock")
+                helm dependency build --skip-refresh "$directory"
+                sha256sum --check --quiet <<< "$lock_checksum"
+              fi
+            fi
             helm template gitops-validation "$directory" --include-crds > "$rendered"
           else
             shopt -s globstar nullglob
