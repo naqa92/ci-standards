@@ -29,7 +29,7 @@ for arg in "$@"; do
     *:/output|*:/output:rw)
       directory=${arg%%:/output*}
       mkdir -p "$directory"
-      touch "$directory/diff.md"
+      printf '# Argo CD Diff Preview\n\n### synthetic-application\n' > "$directory/diff.md"
       ;;
   esac
 done

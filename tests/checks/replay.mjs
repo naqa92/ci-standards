@@ -63,9 +63,9 @@ function replay(sequence, inputs, context, inherited, directory) {
     let result = { outcome: "skipped", conclusion: "skipped", outputs: {} };
     if ((!failed || explicitStatus) && evaluate(condition)) {
       const stepEnv = { ...inherited, ...variables(step.env, render) };
-      if (/^(actions\/checkout|hashicorp\/setup-terraform|astral-sh\/setup-uv)@/.test(step.uses ?? "") || (skipRun && skipRun.test(step.run ?? ""))) {
+      if (/^(actions\/checkout|actions\/upload-artifact|hashicorp\/setup-terraform|astral-sh\/setup-uv)@/.test(step.uses ?? "") || (skipRun && skipRun.test(step.run ?? ""))) {
         // Les copies temporaires représentent le résultat du checkout sur le SHA fixture ; terraform et uv viennent du PATH ;
-        // REPLAY_SKIP_RUN écarte les étapes qu'un scénario isole.
+        // La publication d’artefacts n’est pas reproduite. REPLAY_SKIP_RUN isole des étapes.
         result = { outcome: "success", outputs: {} };
       } else if (step.uses) {
         if (!step.uses.startsWith("$/.github/actions/") && !step.uses.startsWith("./.github/actions/")) {
