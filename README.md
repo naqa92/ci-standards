@@ -564,9 +564,12 @@ Le workflow et son rejeu utilisent les mêmes binaires `kubectl` et `helm`, avec
 
 kube-linter lit la configuration `.kube-linter.yaml` à la racine du dépôt appelant. En son absence, il applique ses contrôles par défaut avec six exclusions : `no-read-only-root-fs`, `run-as-non-root`, `no-liveness-probe`, `no-readiness-probe`, `unset-cpu-requirements` et `unset-memory-requirements`.
 
+Checkov scanne les manifests rendus avec le framework Kubernetes et journalise les identifiants des contrôles en échec et les ressources concernées. Il partage la version et le verrou de dépendances de `terraform-check`. L’action d’installation les lit dans la source publique au SHA du workflow appelé, y compris si l’appel vient d’un autre dépôt. Le scan tourne localement sur le runner, sans téléversement de résultats. Un échec d’installation, d’exécution ou d’analyse de Checkov fait échouer le job.
+
 | | |
 |---|---|
-| Inputs | `working-directory` (optionnel, défaut `.`) indique le dossier à rendre, relatif à la racine du dépôt |
+| Inputs | `working-directory` (optionnel, défaut `.`) indique le dossier à rendre, relatif à la racine du dépôt. `fail-on-findings` (booléen, défaut `false`) fait échouer le job en cas de constat Checkov quand il vaut `true`. |
+| Outputs | `findings` vaut `'true'` si Checkov remonte un constat, ou `'false'` si le scan aboutit sans constat. |
 | Secrets | aucun |
 | Permissions | `contents: read` |
 

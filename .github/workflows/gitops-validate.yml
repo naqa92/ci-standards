@@ -8,6 +8,15 @@ on:
         type: string
         required: false
         default: .
+      fail-on-findings:
+        description: Fail the job when Checkov reports a finding
+        type: boolean
+        required: false
+        default: false
+    outputs:
+      findings:
+        description: "'true' when Checkov reported a finding, 'false' after a clean scan"
+        value: ${{ jobs.gitops-validate.outputs.findings }}
 
 permissions: {}
 
@@ -15,6 +24,8 @@ jobs:
   gitops-validate:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      findings: ${{ steps.checkov.outputs.findings }}
     permissions:
       contents: read
     steps:
@@ -130,3 +141,42 @@ jobs:
             -schema-location 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json' \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/6e41066928e40c53fca051e347546547ec96bb43/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             "$RUNNER_TEMP/gitops-rendered/manifests.yaml"
+
+      - uses: $/.github/actions/gitops-checkov-install
+
+      - name: Scan manifests with Checkov
+        id: checkov
+        shell: bash
+        env:
+          CKV_SKIP_PACKAGE_UPDATE_CHECK: "true"
+        run: |
+          cd "$RUNNER_TEMP"
+          printf '{}\n' > checkov-config.yaml
+          status=0
+          "$RUNNER_TEMP/checkov-venv/bin/checkov" \
+            --directory gitops-rendered --framework kubernetes \
+            --config-file checkov-config.yaml --skip-download --skip-results-upload \
+            --soft-fail --quiet --output json > checkov-report.json 2> checkov-errors.log || status=$?
+          # Manifest-derived diagnostics and resource names can contain workflow command delimiters.
+          sed 's/\r/\\r/g; s/^/Checkov: /; s/##\[/##\\x5b/g' checkov-errors.log >&2
+          if [[ "$status" != 0 ]]; then
+            echo "Checkov failed with exit status $status." >&2
+            exit "$status"
+          fi
+
+          # Checkov emits a flat summary when no Kubernetes check applies.
+          if grep -Fq 'as it is not a valid Kubernetes template' checkov-errors.log ||
+             ! jq -e 'if .check_type == "kubernetes" then
+               .summary.parsing_errors == 0 and .summary.failed == (.results.failed_checks | length)
+             else
+               .passed == 0 and .failed == 0 and .skipped == 0 and .parsing_errors == 0
+             end' checkov-report.json >/dev/null; then
+            echo "Checkov did not produce a valid Kubernetes report without parsing errors." >&2
+            exit 1
+          fi
+          jq -r '.results.failed_checks[]? | "Checkov \(.check_id): \(.resource | @json | gsub("#"; "\\u0023"))"' checkov-report.json
+          jq -r '"findings=\((.summary.failed // .failed) > 0)"' checkov-report.json >> "$GITHUB_OUTPUT"
+
+      - name: Fail on findings
+        if: inputs.fail-on-findings && steps.checkov.outputs.findings == 'true'
+        run: exit 1
