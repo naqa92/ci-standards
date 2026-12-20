@@ -35,7 +35,7 @@ jobs:
   secrets-scan:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/secrets-scan.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/secrets-scan.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
 ```
 
 ## lint-python
@@ -63,7 +63,7 @@ jobs:
   lint-python:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/lint-python.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/lint-python.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       working-directory: .
 ```
@@ -93,7 +93,7 @@ jobs:
   lint-node:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/lint-node.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/lint-node.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       working-directory: .
 ```
@@ -123,7 +123,7 @@ jobs:
   lint-go:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/lint-go.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/lint-go.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       working-directory: .
 ```
@@ -153,7 +153,7 @@ jobs:
   lint-rust:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/lint-rust.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/lint-rust.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       working-directory: .
 ```
@@ -183,7 +183,7 @@ jobs:
   lint-dotnet:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/lint-dotnet.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/lint-dotnet.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       working-directory: .
 ```
@@ -216,7 +216,7 @@ jobs:
   version:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/version.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       manifest: pyproject.toml
       tag-prefix: v
@@ -249,7 +249,7 @@ jobs:
   version:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/version.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
 
   build-scan-push:
     needs: [version]
@@ -268,7 +268,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       version: ${{ needs.version.outputs.version }}
       context: ${{ matrix.context }}
@@ -303,14 +303,14 @@ jobs:
   version:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/version.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
 
   publish-chart:
     needs: [version]
     permissions:
       contents: read
       packages: write
-    uses: naqa92/ci-standards/.github/workflows/publish-chart.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/publish-chart.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       version: ${{ needs.version.outputs.version }}
       charts: |
@@ -344,7 +344,7 @@ jobs:
   deploy-cloudflare:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/deploy-cloudflare.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/deploy-cloudflare.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       working-directory: worker
       worker-name: my-worker
@@ -381,14 +381,14 @@ jobs:
   version:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/version.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
 
   build-scan-push:
     needs: [version]
     permissions:
       contents: read
       packages: write
-    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       version: ${{ needs.version.outputs.version }}
 
@@ -396,7 +396,7 @@ jobs:
     needs: [version, build-scan-push]
     permissions:
       contents: write
-    uses: naqa92/ci-standards/.github/workflows/release.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/release.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       version: ${{ needs.version.outputs.version }}
 ```
@@ -426,14 +426,14 @@ jobs:
   version:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/version.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/version.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
 
   build-scan-push:
     needs: [version]
     permissions:
       contents: read
       packages: write
-    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/build-scan-push.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       version: ${{ needs.version.outputs.version }}
 
@@ -441,14 +441,14 @@ jobs:
     needs: [version, build-scan-push]
     permissions:
       contents: write
-    uses: naqa92/ci-standards/.github/workflows/release.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/release.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       version: ${{ needs.version.outputs.version }}
 
   update-gitops:
     needs: [version, release]
     permissions: {}
-    uses: naqa92/ci-standards/.github/workflows/update-gitops.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/update-gitops.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       gitops-repo: example-org/deployments
       values-file: apps/prod/demo-app/resources/app.yaml
@@ -490,7 +490,7 @@ jobs:
   conformance:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/conformance.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/conformance.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
 ```
 
 ## checks
@@ -518,7 +518,7 @@ jobs:
   checks:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/checks.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/checks.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
     with:
       language: node
       manifest: package.json
@@ -553,7 +553,7 @@ jobs:
   terraform-check:
     permissions:
       contents: read
-    uses: naqa92/ci-standards/.github/workflows/terraform-check.yml@0000000000000000000000000000000000000000 # v1.0.0
+    uses: naqa92/ci-standards/.github/workflows/terraform-check.yml@b18aec5ad69f9721f003e033bc40f6abc412c4b7 # v1.0.0
 ```
 
 ## Preset Renovate
