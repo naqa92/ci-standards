@@ -65,8 +65,8 @@ for f in "${selftest_files[@]}"; do
     done
   fi
   if [ "$name" = self-test-argocd-diff-preview ]; then
-    needed+=(.github/workflows/argocd-diff-preview.yml devbox.json devbox.lock
-      tests/static/lib.sh tests/checks/expressions.mjs tests/argocd-diff-preview/parity.sh)
+    needed+=(.github/workflows/argocd-diff-preview.yml .github/workflows/gitops-validate.yml devbox.json devbox.lock
+      tests/static/lib.sh tests/checks/expressions.mjs tests/checks/replay.mjs tests/argocd-diff-preview/parity.sh)
     while IFS= read -r fixture; do needed+=("$fixture"); done < <(git ls-files -- tests/fixtures/argocd-diff-preview)
     for unrelated in README.md tests/fixtures/lint/clean/app.py .github/workflows/lint-python.yml; do
       if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test de diff"; fi

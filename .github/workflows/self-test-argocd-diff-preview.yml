@@ -4,10 +4,12 @@ on:
   pull_request:
     paths:
       - .github/workflows/argocd-diff-preview.yml
+      - .github/workflows/gitops-validate.yml
       - .github/workflows/self-test-argocd-diff-preview.yml
       - tests/fixtures/argocd-diff-preview/**
       - tests/argocd-diff-preview/parity.sh
       - tests/checks/expressions.mjs
+      - tests/checks/replay.mjs
       - tests/static/lib.sh
       - devbox.json
       - devbox.lock
@@ -15,10 +17,12 @@ on:
     branches: [main]
     paths:
       - .github/workflows/argocd-diff-preview.yml
+      - .github/workflows/gitops-validate.yml
       - .github/workflows/self-test-argocd-diff-preview.yml
       - tests/fixtures/argocd-diff-preview/**
       - tests/argocd-diff-preview/parity.sh
       - tests/checks/expressions.mjs
+      - tests/checks/replay.mjs
       - tests/static/lib.sh
       - devbox.json
       - devbox.lock
@@ -92,7 +96,10 @@ jobs:
             [flatten[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- argocd-diff-preview -->")))]
             | select(length == 1) | .[0] | {id,body}
             | select((.id | tostring) == $id)
-            | select(.body | contains("synthetic-second") and contains("rendered-value-second") and (contains("rendered-value-first") | not))
+            | select(.body | contains("synthetic-second")
+              and test("^-[[:blank:]]*fixture: rendered-value-before$"; "m")
+              and test("^\\+[[:blank:]]*fixture: rendered-value-second$"; "m")
+              and (contains("rendered-value-first") | not))
           ' <<< "$comments")
           printf 'argocd-diff-proof-second %s\n' "$record"
 
@@ -116,3 +123,9 @@ jobs:
 
       - name: Verify that the preview cannot publish on main
         run: devbox run -- bash tests/argocd-diff-preview/parity.sh push-no-comment
+
+      - name: Replay publication and synthetic comparison locally
+        run: |
+          devbox run -- bash tests/argocd-diff-preview/parity.sh publish-revision
+          devbox run -- bash tests/argocd-diff-preview/parity.sh render-comparison
+          devbox run -- bash tests/argocd-diff-preview/parity.sh artifact-scope
