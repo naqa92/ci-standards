@@ -61,7 +61,7 @@ if [[ -f "$gitops_test" && ( -z "$target" || "$target" = gitops-validate ) ]]; t
     err "$gitops_test : permission en écriture"
   blocking_runs=$(yq '.jobs[] | select(."continue-on-error" != true) | .steps[] |
     select(."continue-on-error" != true) | .run // ""' "$gitops_test")
-  for scenario in lint-config invalid-schema locked-helm; do
+  for scenario in lint-config invalid-schema locked-helm checkov; do
     grep -Eq "^[[:blank:]]*devbox run -- bash tests/gitops-validate/parity[.]sh ${scenario}[[:blank:]]*$" <<<"$blocking_runs" ||
       err "$gitops_test : aucun rejeu bloquant de $scenario"
   done

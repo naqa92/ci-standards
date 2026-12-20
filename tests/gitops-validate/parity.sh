@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../static/lib.sh"
 
 only=${1:-all}
-case "$only" in all|clean|locked-helm|lint-config|invalid-schema) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
+case "$only" in all|clean|locked-helm|lint-config|invalid-schema|checkov) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
 name=gitops-validate
 workflow=.github/workflows/$name.yml
 [ -f "$workflow" ] || { err "$only : $workflow absent"; exit "$fail"; }
@@ -23,8 +23,10 @@ prepare() {
   cp -R "$fixtures/$2" "$workspace/$directory"
 }
 replay() {
-  local scenario=$1 inputs
-  inputs=$(jq -cn --arg dir "$directory" '{"working-directory": $dir}')
+  local scenario=$1 blocking=${2:-false} inputs
+  inputs=$(jq -cn --arg dir "$directory" --argjson blocking "$blocking" '
+    {"working-directory": $dir} + (if $blocking then {"fail-on-findings": true} else {} end)
+  ')
   log=$work/$scenario.log
   if ! node "$root/tests/checks/replay.mjs" "$root" "$workspace" "$work" "$name" "$inputs" >"$work/$scenario.json" 2>"$log"; then
     cat "$log" >&2
@@ -96,6 +98,32 @@ if wanted invalid-schema; then
   expect_result invalid-raw-schema failure
   grep -F 'Role nested-reader is invalid:' "$log" >/dev/null ||
     err "invalid-raw-schema : kubeconform ne signale pas le rôle nested-reader"
+fi
+
+if wanted checkov; then
+  prepare checkov kustomize
+  replay checkov-default
+  expect_result checkov-default success
+  jq -e '.outputs.findings == "true"' "$work/checkov-default.json" >/dev/null ||
+    err "checkov-default : le workflow ne signale aucun constat"
+  if ! grep -F 'CKV_K8S_21' "$log" >/dev/null || ! grep -F 'rendered-reader' "$log" >/dev/null; then
+    cat "$log" >&2
+    err "checkov-default : le constat de namespace du Role rendu est absent"
+  fi
+
+  replay checkov-blocking true
+  expect_result checkov-blocking failure
+
+  printf '\nnamespace: demo\n' >>"$workspace/$directory/kustomization.yaml"
+  replay checkov-clean true
+  expect_result checkov-clean success
+  jq -e '.outputs.findings == "false"' "$work/checkov-clean.json" >/dev/null ||
+    err "checkov-clean : le workflow doit annoncer l’absence de constat"
+
+  UV_OFFLINE=true UV_NO_CACHE=true replay checkov-unavailable
+  expect_result checkov-unavailable failure
+  jq -e '.outputs.findings != "true"' "$work/checkov-unavailable.json" >/dev/null ||
+    err "checkov-unavailable : une panne d’installation est comptée comme un constat"
 fi
 
 exit "$fail"

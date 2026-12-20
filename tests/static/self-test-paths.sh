@@ -66,7 +66,8 @@ for f in "${selftest_files[@]}"; do
   fi
   if [ "$name" = self-test-gitops-validate ]; then
     needed+=(.github/workflows/gitops-validate.yml devbox.json devbox.lock
-      tests/static/lib.sh tests/checks/replay.mjs tests/checks/expressions.mjs tests/gitops-validate/parity.sh)
+      tests/static/lib.sh tests/checks/replay.mjs tests/checks/expressions.mjs tests/gitops-validate/parity.sh
+      .github/actions/terraform-check/pyproject.toml .github/actions/terraform-check/uv.lock)
     while IFS= read -r fixture; do needed+=("$fixture"); done < <(git ls-files -- tests/fixtures/gitops-validate)
     for unrelated in README.md tests/fixtures/lint/clean/app.py .github/workflows/lint-python.yml; do
       if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test GitOps"; fi

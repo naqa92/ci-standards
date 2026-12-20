@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # Workflows qui scannent : tout workflow qui en ajoute un figure dans cette liste.
-scanning=(secrets-scan lint-python lint-go lint-rust lint-dotnet build-scan-push lint-node terraform-check)
+scanning=(secrets-scan lint-python lint-go lint-rust lint-dotnet build-scan-push lint-node terraform-check gitops-validate)
 
 
 st=$(mktemp)
@@ -38,8 +38,8 @@ for f in .github/workflows/*.yml; do
     continue
   fi
   [ "$(yq '.on.workflow_call.inputs."fail-on-findings".type' "$f")" = boolean ] || err "$f : fail-on-findings n'est pas un boolean"
-  # terraform-check est informatif par défaut : le blocage est une demande de l'appelant.
-  default=true; [ "$name" != terraform-check ] || default=false
+  default=true
+  case "$name" in terraform-check|gitops-validate) default=false ;; esac
   [ "$(yq '.on.workflow_call.inputs."fail-on-findings".default' "$f")" = "$default" ] || err "$f : fail-on-findings sans défaut $default"
   [ "$name" != checks ] || continue
   [ "$(yq '.on.workflow_call.outputs | has("findings")' "$f")" = true ] || err "$f : output findings absent"
@@ -53,6 +53,12 @@ for f in .github/workflows/*.yml; do
     fi
   fi
   source_step() { yq "$steps[] | $1" "$implementation"; }
+  if [ "$name" = gitops-validate ]; then
+    # Le rejeu distingue un constat Checkov d’un échec technique ; le statut d’une étape ne suffit pas.
+    inst=$(source_step 'select((.name // "") | test("(?i)install|setup")) | select(.continue-on-error != true) | .name')
+    [ -n "$inst" ] || err "$f : aucune installation d’outil bloquante"
+    continue
+  fi
   [ -n "$(source_step 'select(.continue-on-error == true) | .name')" ] || err "$f : aucune étape de scan en continue-on-error"
   # `findings` ne se calcule que sur l'issue de l'étape de scan : un échec de téléchargement ne doit pas passer pour un secret trouvé.
   ids=$(yq "$findings // \"\"" "$implementation" | { grep -oE 'steps\.[A-Za-z0-9_-]+\.outcome' || true; } | sed -E 's/^steps\.(.*)\.outcome$/\1/' | sort -u)
