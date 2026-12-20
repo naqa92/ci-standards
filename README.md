@@ -597,7 +597,7 @@ jobs:
 
 ## argocd-diff-preview
 
-Sur une PR issue du même dépôt, compare le commit de base au merge proposé par GitHub avec argocd-diff-preview v0.2.20 épinglé par digest. Un job en lecture seule rend le diff. Un second job publie le Markdown dans un commentaire du bot et le met à jour lors des exécutions suivantes.
+Sur une PR issue du même dépôt, compare le commit de base au merge proposé par GitHub avec argocd-diff-preview v0.2.20 épinglé par digest. Un job en lecture seule rend le diff. Avant de créer ou de mettre à jour le commentaire du bot, le second job vérifie que le rendu correspond à la tête courante de la PR.
 
 | | |
 |---|---|
