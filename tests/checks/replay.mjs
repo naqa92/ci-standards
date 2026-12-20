@@ -1,13 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expressions } from "./expressions.mjs";
 
-const [root, workspace, temp, name, inputJson] = process.argv.slice(2);
+const [root, workspace, temp, name, inputJson, selectedJob] = process.argv.slice(2);
 const skipRun = process.env.REPLAY_SKIP_RUN ? new RegExp(process.env.REPLAY_SKIP_RUN) : null;
 const workflow = readYaml(join(root, ".github/workflows", name + ".yml"));
 const call = workflow.on.workflow_call;
-const [jobName, job] = Object.entries(workflow.jobs)[0];
+const [jobName, job] = selectedJob ? [selectedJob, workflow.jobs[selectedJob]] : Object.entries(workflow.jobs)[0];
 const runner = { temp: mkdtempSync(join(temp, "runner-")) };
 const github = {
   event_name: "pull_request",
@@ -15,6 +15,7 @@ const github = {
   ref: "refs/pull/42/merge",
   workspace,
   base_ref: "",
+  ...JSON.parse(process.env.REPLAY_GITHUB ?? "{}"),
 };
 const files = Object.fromEntries(["ENV", "OUTPUT", "PATH"].map((key) => [
   "GITHUB_" + key, join(runner.temp, key),
@@ -62,9 +63,18 @@ function replay(sequence, inputs, context, inherited, directory) {
     let result = { outcome: "skipped", conclusion: "skipped", outputs: {} };
     if ((!failed || explicitStatus) && evaluate(condition)) {
       const stepEnv = { ...inherited, ...variables(step.env, render) };
-      if (/^(actions\/checkout|hashicorp\/setup-terraform|astral-sh\/setup-uv)@/.test(step.uses ?? "") || (skipRun && skipRun.test(step.run ?? ""))) {
-        // Les copies temporaires représentent le résultat du checkout sur le SHA fixture ; terraform et uv viennent du PATH ;
-        // REPLAY_SKIP_RUN écarte les étapes qu'un scénario isole.
+      const actionRef = step.uses ?? "";
+      const previewJob = name === "argocd-diff-preview" && sequence === job.steps;
+      const previewUpload = previewJob && jobName === "render" && step.id === "upload"
+        && actionRef.startsWith("actions/upload-artifact@");
+      if (previewJob && jobName === "comment" && actionRef.startsWith("actions/download-artifact@")) {
+        const path = resolve(workspace, render(step.with.path));
+        mkdirSync(path, { recursive: true });
+        copyFileSync(join(workspace, "diff.md"), join(path, "diff.md"));
+        result = { outcome: "success", outputs: {} };
+      } else if (previewUpload || /^(actions\/checkout|hashicorp\/setup-terraform|astral-sh\/setup-uv)@/.test(actionRef)
+          || (skipRun && skipRun.test(step.run ?? ""))) {
+        // Les copies temporaires représentent le checkout. Terraform et uv viennent du PATH.
         result = { outcome: "success", outputs: {} };
       } else if (step.uses) {
         if (!step.uses.startsWith("$/.github/actions/") && !step.uses.startsWith("./.github/actions/")) {
@@ -111,5 +121,5 @@ const result = replay(job.steps, inputs, github, variables({ ...workflow.env, ..
 const outputs = variables(job.outputs, result.render);
 const boundary = expressions(inputs, {}, github, { jobs: { [jobName]: { outputs } }, runner, env });
 console.log(JSON.stringify({ result: result.outcome, steps: journal, outputs: variables(
-  Object.fromEntries(Object.entries(call.outputs).map(([key, spec]) => [key, spec.value])), boundary.render,
+  Object.fromEntries(Object.entries(call.outputs ?? {}).map(([key, spec]) => [key, spec.value])), boundary.render,
 ) }));

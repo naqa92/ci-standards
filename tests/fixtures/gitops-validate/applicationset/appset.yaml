@@ -1,0 +1,27 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: synthetic-apps
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: [missingkey=error]
+  generators:
+    - list:
+        elements:
+          - cluster: demo
+  template:
+    metadata:
+      name: '{{.cluster}}-app'
+    spec:
+      project: default
+      source:
+        repoURL: https://example.invalid/gitops.git
+        targetRevision: HEAD
+        path: manifests
+      destination:
+        name: '{{.cluster}}'
+        namespace: synthetic
+      syncPolicy:
+        automated:
+          selfHeal: true

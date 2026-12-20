@@ -1,0 +1,6 @@
+dependencies:
+- name: fixture
+  repository: file://../helm
+  version: 0.1.0
+digest: sha256:d9e9d969ad193113f0349153a9791b43372ae6aabbeef17a139ff5856e35492a
+generated: "2026-12-20T15:50:39.702141119+01:00"

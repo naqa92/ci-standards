@@ -91,6 +91,20 @@ for ex in "${examples[@]}"; do
       done
     fi
 
+    if [ "$name" = argocd-diff-preview ]; then
+      permissions=$(yq -o=json ".jobs.\"$job\".permissions // .permissions" "$ex")
+      jq -e '. == {"contents":"read","pull-requests":"write"}' <<<"$permissions" >/dev/null ||
+        err "$name : l'exemple doit accorder uniquement contents: read et pull-requests: write"
+      [ "$(yq ".jobs.\"$job\".secrets // \"\"" "$ex")" = "" ] ||
+        err "$name : les identifiants du dépôt appelant utilisent le jeton GitHub, sans secret déclaré"
+    fi
+
+    if [ "$name" = gitops-validate ]; then
+      permission=$(yq ".jobs.\"$job\".permissions.contents // .permissions.contents" "$ex")
+      [ "$permission" = read ] || err "$name : l'exemple doit accorder contents: read"
+      [ "$(yq ".jobs.\"$job\".secrets // \"\"" "$ex")" = "" ] || err "$name : l'exemple passe des secrets"
+    fi
+
     if [ "$name" = deploy-cloudflare ]; then
       for input in worker-name project; do
         [ -n "$(yq ".jobs.\"$job\".with.\"$input\" // \"\"" "$ex")" ] ||

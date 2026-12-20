@@ -28,6 +28,33 @@ for f in "${selftest_files[@]}"; do
   [ "$(yq '.permissions | length' "$f")" = 1 ] || err "$f : permissions de premier niveau : contents: read seul attendu"
 done
 
+argo_test=.github/workflows/self-test-argocd-diff-preview.yml
+if [[ -f "$argo_test" && ( -z "$target" || "$target" = argocd-diff-preview ) ]]; then
+  yq -o=json '.' "$argo_test" | jq -e '
+    [.jobs[] | select(.uses == "$/.github/workflows/argocd-diff-preview.yml")] as $calls
+    | ($calls | length == 2 and ([.[].with."file-regex"] | all(type == "string" and contains("tests/fixtures/argocd-diff-preview")) and (unique | length == 2)))
+      and all(.jobs[]; .secrets == null and
+        if has("uses") then
+          .uses == "$/.github/workflows/argocd-diff-preview.yml" and ."continue-on-error" != true and
+          .permissions == {"contents":"read","pull-requests":"write"}
+        else
+          (.permissions // {}) as $p | all($p | to_entries[]; .value == "read")
+        end)
+  ' >/dev/null || err "$argo_test : deux appels synthétiques distincts sans secret, et droit de commentaire limité à ces appels, attendus"
+  replay=.jobs.replay-diff-preview-push
+  expect_if "$argo_test" "$replay.if" "github.repository == 'naqa92/ci-standards' && github.event_name == 'push'"
+  yq -o=json "$replay" "$argo_test" | jq -e '
+    .permissions == {"contents":"read"} and ."continue-on-error" != true and
+    any(.steps[]; ."continue-on-error" != true and .if == null and
+      .run == "devbox run -- bash tests/argocd-diff-preview/parity.sh push-no-comment")
+  ' >/dev/null || err "$argo_test : rejeu bloquant du push de main en lecture seule attendu"
+  yq -o=json "$replay" "$argo_test" | jq -e '
+    any(.steps[]; ."continue-on-error" != true and .if == null and
+      .run == "devbox run -- bash tests/argocd-diff-preview/parity.sh repo-credentials")
+  ' >/dev/null || err "$argo_test : rejeu bloquant des identifiants synthétiques absent du push de main"
+fi
+[ "$target" != argocd-diff-preview ] || exit "$fail"
+
 st=$(mktemp)
 trap 'rm -f "$st"' EXIT
 selftest_merged "$st"
@@ -46,6 +73,27 @@ if [[ -f "$checks_test" && ( -z "$target" || "$target" = checks ) ]]; then
     err "$checks_test : permission en écriture"
 fi
 [ "$target" != checks ] || exit "$fail"
+
+gitops_test=.github/workflows/self-test-gitops-validate.yml
+if [[ -f "$gitops_test" && ( -z "$target" || "$target" = gitops-validate ) ]]; then
+  calls=$(yq -o=json -I=0 '[.jobs[] | select(.uses == "$/.github/workflows/gitops-validate.yml")]' "$gitops_test")
+  for fixture in raw kustomize helm; do
+    jq -e --arg dir "tests/fixtures/gitops-validate/$fixture" '
+      any(.[]; .with."working-directory" == $dir and ."continue-on-error" != true)
+    ' <<<"$calls" >/dev/null || err "$gitops_test : aucun appel bloquant sur la fixture $fixture"
+  done
+  yq -e '[.jobs[] | select(.secrets != null)] | length == 0' "$gitops_test" >/dev/null ||
+    err "$gitops_test : appel avec des secrets"
+  yq -e '[.jobs[].permissions | .. | select(. == "write" or . == "write-all")] | length == 0' "$gitops_test" >/dev/null ||
+    err "$gitops_test : permission en écriture"
+  blocking_runs=$(yq '.jobs[] | select(."continue-on-error" != true) | .steps[] |
+    select(."continue-on-error" != true) | .run // ""' "$gitops_test")
+  for scenario in lint-config invalid-schema locked-helm checkov; do
+    grep -Eq "^[[:blank:]]*devbox run -- bash tests/gitops-validate/parity[.]sh ${scenario}[[:blank:]]*$" <<<"$blocking_runs" ||
+      err "$gitops_test : aucun rejeu bloquant de $scenario"
+  done
+fi
+[ "$target" != gitops-validate ] || exit "$fail"
 
 terraform_test=.github/workflows/self-test-terraform-check.yml
 if [[ -z "$target" || "$target" = terraform-check ]]; then

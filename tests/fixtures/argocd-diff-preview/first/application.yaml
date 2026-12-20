@@ -1,0 +1,14 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: synthetic-first
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/naqa92/ci-standards
+    targetRevision: HEAD
+    path: tests/fixtures/argocd-diff-preview/first/manifests
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: synthetic

@@ -1,0 +1,149 @@
+name: argocd-diff-preview
+
+on:
+  workflow_call:
+    inputs:
+      file-regex:
+        description: Regular expression matching Application paths relative to the repository root.
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  render:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Checkout the base
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base-branch
+          persist-credentials: false
+
+      - name: Checkout the proposed merge
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: target-branch
+          persist-credentials: false
+
+      - name: Render diff
+        id: diff
+        shell: bash
+        env:
+          BASE_BRANCH: ${{ github.event.pull_request.base.sha }}
+          TARGET_BRANCH: ${{ github.ref }}
+          FILE_REGEX: ${{ inputs.file-regex }}
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
+          REPO_TOKEN: ${{ github.event.repository.private && github.token || '' }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          scratch=$(mktemp -d "$RUNNER_TEMP/argocd-diff.XXXXXXXX")
+          mkdir "$scratch/output"
+          cat > "$scratch/values.yaml" <<'YAML'
+          redis:
+            image:
+              repository: docker.io/library/redis
+          YAML
+          volumes=()
+          if [[ "$PRIVATE_REPOSITORY" == true ]]; then
+            umask 077
+            mkdir "$scratch/secrets"
+            trap 'rm -rf -- "$scratch/secrets"' EXIT
+            jq -n --arg url "$REPOSITORY_URL" '{
+              apiVersion:"v1", kind:"Secret",
+              metadata:{name:"preview-repository", namespace:"argocd",
+                labels:{"argocd.argoproj.io/secret-type":"repo-creds"}},
+              stringData:{url:$url, username:"x-access-token", password:env.REPO_TOKEN}
+            }' > "$scratch/secrets/repository.yaml"
+            volumes=(-v "$scratch/secrets:/secrets:ro")
+          fi
+
+          if [[ "$GITHUB_REPOSITORY" == naqa92/ci-standards ]]; then
+            case "$FILE_REGEX" in
+              '^tests/fixtures/argocd-diff-preview/first/application[.]yaml$')
+                rm -f -- base-branch/tests/fixtures/argocd-diff-preview/first/application.yaml ;;
+              '^tests/fixtures/argocd-diff-preview/second/application[.]yaml$')
+                # Both synthetic source paths live at the PR revision.
+                fixture=tests/fixtures/argocd-diff-preview/second
+                mkdir -p "base-branch/$fixture"
+                yq '.spec.source.path = "tests/fixtures/argocd-diff-preview/second/previous/manifests"' \
+                  "target-branch/$fixture/application.yaml" > "base-branch/$fixture/application.yaml"
+                BASE_BRANCH=$TARGET_BRANCH ;;
+            esac
+          fi
+
+          docker run --rm --network=host \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$GITHUB_WORKSPACE/base-branch:/base-branch:ro" \
+            -v "$GITHUB_WORKSPACE/target-branch:/target-branch:ro" \
+            -v "$scratch/output:/output" \
+            -v "$scratch/values.yaml:/argocd-config/values.yaml:ro" \
+            "${volumes[@]}" \
+            -e BASE_BRANCH="$BASE_BRANCH" -e TARGET_BRANCH -e FILE_REGEX \
+            -e REPO="$GITHUB_REPOSITORY" -e MAX_DIFF_LENGTH=65000 \
+            -e ARGOCD_CHART_VERSION=10.20.12 \
+            dagandersen/argocd-diff-preview:v0.2.20@sha256:856e34d30b02509adabd24f05af1a12e7e66c561dbb0807f8346e9b3aea3b795
+
+          test -s "$scratch/output/diff.md"
+          printf 'markdown=%s\nartifact=%s\n' "$scratch/output/diff.md" "${scratch##*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload diff
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.diff.outputs.artifact }}
+          path: ${{ steps.diff.outputs.markdown }}
+          if-no-files-found: error
+          retention-days: 1
+
+  comment:
+    needs: render
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: argocd-diff-preview-comment-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    steps:
+      - name: Download diff
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.render.outputs.artifact-id }}
+          path: ${{ runner.temp }}/argocd-diff-preview
+
+      - name: Publish diff
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker='<!-- argocd-diff-preview -->'
+          endpoint="repos/$GITHUB_REPOSITORY/issues/$PR/comments"
+          comment_id=$(gh api --paginate --slurp "$endpoint" | jq -r --arg marker "$marker" '
+            first(.[][] | select(.user.login == "github-actions[bot]" and .user.type == "Bot"
+              and (.body | startswith($marker + "\n"))) | .id) // empty
+          ')
+
+          current_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" | jq -er '.head.sha | strings | select(length > 0)')
+          if [[ "$current_head" != "$PR_HEAD" ]]; then
+            echo 'Skipping diff for an outdated pull request revision.'
+            exit 0
+          fi
+
+          body="$RUNNER_TEMP/argocd-diff-preview/diff.md"
+          jq -n --arg marker "$marker" --rawfile diff "$body" '{body:($marker + "\n\n" + $diff)}' |
+            if [[ -n "$comment_id" ]]; then
+              gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" --input - --silent
+            else
+              gh api --method POST "$endpoint" --input - --silent
+            fi

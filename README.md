@@ -556,6 +556,79 @@ jobs:
     uses: naqa92/ci-standards/.github/workflows/terraform-check.yml@be393d3d799f2022899e59a497eba9da3a304ada # v1.0.1
 ```
 
+## gitops-validate
+
+Rend le dossier choisi avec Kustomize s’il contient une kustomization, ou avec Helm s’il contient un `Chart.yaml`. Pour les manifests bruts, il lit les fichiers YAML des dossiers visibles sous le dossier choisi. kube-linter et kubeconform vérifient le même rendu avec des binaires dont la version et le SHA-256 sont épinglés. kubeconform consulte les catalogues épinglés Kubernetes et Datree CRDs, qui couvrent notamment les Applications et ApplicationSets ArgoCD. Une erreur de rendu, de lint ou de schéma, y compris un schéma absent ou indisponible, fait échouer le job.
+
+Le workflow et son rejeu utilisent les mêmes binaires `kubectl` et `helm`, avec version et SHA-256 épinglés. Si Helm signale une dépendance manquante et que le chart contient un `Chart.lock`, le bloc lance `helm dependency build --skip-refresh` avant le rendu et vérifie que le verrou est resté identique. Cela permet de partir d’un checkout frais pour un sous-chart local. Les dépendances déjà embarquées dans `charts/` restent utilisables. Le bloc ne configure aucun dépôt Helm HTTP.
+
+kube-linter lit la configuration `.kube-linter.yaml` à la racine du dépôt appelant. En son absence, il applique ses contrôles par défaut avec six exclusions : `no-read-only-root-fs`, `run-as-non-root`, `no-liveness-probe`, `no-readiness-probe`, `unset-cpu-requirements` et `unset-memory-requirements`.
+
+Checkov scanne les manifests rendus avec le framework Kubernetes et journalise les identifiants des contrôles en échec et les ressources concernées. Il partage la version et le verrou de dépendances de `terraform-check`. L’action d’installation les lit dans la source publique au SHA du workflow appelé, y compris si l’appel vient d’un autre dépôt. Le scan tourne localement sur le runner, sans téléversement de résultats. Un échec d’installation, d’exécution ou d’analyse de Checkov fait échouer le job.
+
+Checkov 3.4.15 rejette les accolades dans les champs `name`. Pour les ApplicationSets, la copie de scan remplace les délimiteurs `{{…}}` par `((…))` dans `spec.template.metadata.name` et `spec.template.spec.destination.name`. kube-linter et kubeconform lisent le rendu original. Le contournement reste nécessaire tant que Checkov ne scanne pas directement les ApplicationSets avec ces deux noms templatisés et les ressources voisines.
+
+| | |
+|---|---|
+| Inputs | `working-directory` (optionnel, défaut `.`) indique le dossier à rendre, relatif à la racine du dépôt. `fail-on-findings` (booléen, défaut `false`) fait échouer le job en cas de constat Checkov quand il vaut `true`. |
+| Outputs | `findings` vaut `'true'` si Checkov remonte un constat, ou `'false'` si le scan aboutit sans constat. |
+| Secrets | aucun |
+| Permissions | `contents: read` |
+
+Remplacer le SHA et la version de cet exemple par ceux d’une release qui contient le bloc.
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  gitops-validate:
+    permissions:
+      contents: read
+    uses: naqa92/ci-standards/.github/workflows/gitops-validate.yml@0000000000000000000000000000000000000000 # vX.Y.Z
+    with:
+      working-directory: manifests
+```
+
+## argocd-diff-preview
+
+Sur une PR issue du même dépôt, compare le commit de base au merge proposé par GitHub avec argocd-diff-preview v0.2.20 épinglé par digest. Un job en lecture seule rend le diff. Avant de créer ou de mettre à jour le commentaire du bot, le second job vérifie que le rendu correspond à la tête courante de la PR.
+
+Le rendu épingle le chart Argo CD à la version `10.20.12` et récupère Redis depuis `docker.io/library/redis` avec le tag fourni par ce chart.
+
+| | |
+|---|---|
+| Inputs | `file-regex` (optionnel, vide par défaut) filtre les fichiers YAML des Applications et ApplicationSets par chemin relatif à la racine du dépôt. |
+| Secrets | aucun. Pour un dépôt privé, les sources HTTPS du dépôt appelant utilisent le jeton de lecture du job de rendu. |
+| Permissions | `contents: read` pour le rendu et `pull-requests: write` pour le commentaire. |
+
+Remplacer le SHA et la version de cet exemple par ceux d’une release qui contient le bloc.
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+
+permissions: {}
+
+jobs:
+  argocd-diff-preview:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: naqa92/ci-standards/.github/workflows/argocd-diff-preview.yml@0000000000000000000000000000000000000000 # vX.Y.Z
+    with:
+      file-regex: '^applications/.*[.]ya?ml$'
+```
+
 ## Preset Renovate
 
 Dans `renovate.json`, utiliser `{"extends":["github>naqa92/ci-standards"]}`. Les règles locales qui regroupent les actions doivent exclure `!naqa92/ci-standards`.
@@ -564,7 +637,9 @@ Il fixe : `config:recommended`, les commits sémantiques, le groupe `group:allNo
 
 Les mises à jour de `naqa92/ci-standards` ont leur propre PR sans délai, sans créneau et sans fusion automatique.
 
-Le fichier `renovate.json` de la source suit également les versions des outils installés par les workflows. Mettre à jour leurs sommes de contrôle dans la même PR.
+Le fichier `renovate.json` de la source suit les versions de jactionlint, Gitleaks, uv et Terraform téléchargées par les workflows ou leurs actions composites. Mettre à jour leurs sommes SHA-256 dans les PR proposées par Renovate.
+
+Dans `gitops-validate.yml`, mettre à jour manuellement les versions dans les URL de téléchargement de kubectl, Helm, kube-linter et kubeconform, ainsi que leurs sommes SHA-256 dans la même PR.
 
 Dans `tests/fixtures/lint-dotnet/vuln/Fixture.csproj`, Renovate laisse `Newtonsoft.Json` en version `12.0.1` pour que le test vérifie la détection de la vulnérabilité par NuGetAudit. Cette exception reste locale à la source.
 
@@ -574,7 +649,7 @@ Renovate lit `default.json` sur la branche par défaut. Valider le preset résol
 
 ## Développement
 
-`devbox run -- scripts/lint.sh` lance jactionlint (`--profile correctness`), zizmor et le validateur Renovate (`default.json`, `renovate.json`) sur le repo ; la CI de PR (`lint.yml`) lance le même point d'entrée, puis les tests `tests/static/*.sh` et `tests/renovate/preset-resolved.sh`. `devbox run -- bash scripts/static-tests.sh` lance les tests `tests/static/*.sh` en local ; `.test-suite.json` déclare ces mêmes scripts (sauf `lib.sh`) et `tests/terraform/*.sh` comme tests des mutants, lancés chacun par `devbox run -- bash`. Les autres tests qui demandent Docker ou le réseau (`tests/build-scan-push/`, `tests/checks/`, `tests/deploy-cloudflare/`, `tests/lint-node/`, `tests/lint-python/`, `tests/renovate/`, `tests/terraform/`) se lancent en local. Le self-test, un workflow par bloc (`self-test-<bloc>.yml`), appelle son reusable workflow par `uses: $/.github/workflows/<nom>.yml` sur des fixtures et ne publie rien. Un self-test ne se déclenche (PR, push de `main`) que si son bloc, ses fixtures, son propre fichier ou un fichier que le bloc lit changent (filtre `paths`, contrôlé par `tests/static/self-test-paths.sh`), et un nouveau push de PR annule le run en cours (`concurrency`). Un fichier lu par un bloc hors de ses dossiers s'ajoute à ses `paths` ; la branche `fixtures/secrets-leak` se construit avec `tests/fixtures/secrets/build-leak-branch.sh`.
+`devbox run -- scripts/lint.sh` lance jactionlint (`--profile correctness`), zizmor et le validateur Renovate (`default.json`, `renovate.json`) sur le repo ; la CI de PR (`lint.yml`) lance le même point d'entrée, puis les tests `tests/static/*.sh` et `tests/renovate/preset-resolved.sh`. `devbox run -- bash scripts/static-tests.sh` lance les tests `tests/static/*.sh` en local ; `.test-suite.json` déclare ces mêmes scripts (sauf `lib.sh`) et `tests/terraform/*.sh` comme tests des mutants, lancés chacun par `devbox run -- bash`. Les autres tests qui demandent Docker ou le réseau (`tests/build-scan-push/`, `tests/checks/`, `tests/deploy-cloudflare/`, `tests/lint-node/`, `tests/lint-python/`, `tests/renovate/`, `tests/terraform/`) se lancent en local. Le self-test, un workflow par bloc (`self-test-<bloc>.yml`), appelle son reusable workflow par `uses: $/.github/workflows/<nom>.yml` sur des fixtures. Sur une PR du dépôt officiel, le self-test de `argocd-diff-preview` publie puis met à jour un commentaire de diff synthétique. Un self-test ne se déclenche (PR, push de `main`) que si son bloc, ses fixtures, son propre fichier ou un fichier que le bloc lit changent (filtre `paths`, contrôlé par `tests/static/self-test-paths.sh`), et un nouveau push de PR annule le run en cours (`concurrency`). Un fichier lu par un bloc hors de ses dossiers s'ajoute à ses `paths` ; la branche `fixtures/secrets-leak` se construit avec `tests/fixtures/secrets/build-leak-branch.sh`.
 
 Les jobs de maintenance et les dérogations de test de `checks` et `conformance` sont réservés à `naqa92/ci-standards`.
 

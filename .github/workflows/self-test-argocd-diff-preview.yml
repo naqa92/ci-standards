@@ -1,0 +1,134 @@
+name: self-test-argocd-diff-preview
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/argocd-diff-preview.yml
+      - .github/workflows/gitops-validate.yml
+      - .github/workflows/self-test-argocd-diff-preview.yml
+      - tests/fixtures/argocd-diff-preview/**
+      - tests/argocd-diff-preview/parity.sh
+      - tests/checks/expressions.mjs
+      - tests/checks/replay.mjs
+      - tests/static/lib.sh
+      - devbox.json
+      - devbox.lock
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/argocd-diff-preview.yml
+      - .github/workflows/gitops-validate.yml
+      - .github/workflows/self-test-argocd-diff-preview.yml
+      - tests/fixtures/argocd-diff-preview/**
+      - tests/argocd-diff-preview/parity.sh
+      - tests/checks/expressions.mjs
+      - tests/checks/replay.mjs
+      - tests/static/lib.sh
+      - devbox.json
+      - devbox.lock
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  preview-synthetic-first:
+    if: github.repository == 'naqa92/ci-standards' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    uses: $/.github/workflows/argocd-diff-preview.yml
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      file-regex: '^tests/fixtures/argocd-diff-preview/first/application[.]yaml$'
+
+  capture-synthetic-first:
+    needs: preview-synthetic-first
+    if: github.repository == 'naqa92/ci-standards' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      comment-id: ${{ steps.capture.outputs.id }}
+    steps:
+      - id: capture
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          comments=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments")
+          record=$(jq -ce '
+            [flatten[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- argocd-diff-preview -->")))]
+            | select(length == 1) | .[0] | {id,body}
+            | select(.body | contains("synthetic-first") and contains("rendered-value-first") and (contains("rendered-value-second") | not))
+          ' <<< "$comments")
+          jq -r '"id=\(.id)"' <<< "$record" >> "$GITHUB_OUTPUT"
+          printf 'argocd-diff-proof-first %s\n' "$record"
+
+  preview-synthetic-second:
+    needs: capture-synthetic-first
+    if: github.repository == 'naqa92/ci-standards' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    uses: $/.github/workflows/argocd-diff-preview.yml
+    permissions:
+      contents: read
+      pull-requests: write
+    with:
+      file-regex: '^tests/fixtures/argocd-diff-preview/second/application[.]yaml$'
+
+  capture-synthetic-second:
+    needs: [capture-synthetic-first, preview-synthetic-second]
+    if: github.repository == 'naqa92/ci-standards' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          FIRST_ID: ${{ needs.capture-synthetic-first.outputs.comment-id }}
+        run: |
+          comments=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments")
+          record=$(jq -ce --arg id "$FIRST_ID" '
+            [flatten[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- argocd-diff-preview -->")))]
+            | select(length == 1) | .[0] | {id,body}
+            | select((.id | tostring) == $id)
+            | select(.body | contains("synthetic-second")
+              and any(split("\n")[]; test("^-[[:blank:]]*fixture: rendered-value-before$"))
+              and any(split("\n")[]; test("^\\+[[:blank:]]*fixture: rendered-value-second$"))
+              and (contains("rendered-value-first") | not))
+          ' <<< "$comments")
+          printf 'argocd-diff-proof-second %s\n' "$record"
+
+  replay-diff-preview-push:
+    if: github.repository == 'naqa92/ci-standards' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: jetify-com/devbox-install-action@05e954310554b6122a26b4880d69937f61b1eb2e # v0.16.0
+        with:
+          devbox-version: 0.23.0
+          refresh-cli: true
+          disable-nix-access-token: true
+          sha256-checksum: 2fd0e6ca5d54b14e6eca9ee25d5ab99288eb22de050e42c4dc2f4c27a5a85e1f
+
+      - name: Verify that the preview cannot publish on main
+        run: devbox run -- bash tests/argocd-diff-preview/parity.sh push-no-comment
+
+      - name: Replay private repository credentials with synthetic values
+        run: devbox run -- bash tests/argocd-diff-preview/parity.sh repo-credentials
+
+      - name: Replay publication and synthetic comparison locally
+        run: |
+          devbox run -- bash tests/argocd-diff-preview/parity.sh publish-revision
+          devbox run -- bash tests/argocd-diff-preview/parity.sh render-comparison
+          devbox run -- bash tests/argocd-diff-preview/parity.sh artifact-scope
