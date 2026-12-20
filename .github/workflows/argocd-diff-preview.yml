@@ -7,6 +7,14 @@ on:
         description: Regular expression matching Application paths relative to the repository root.
         type: string
         default: ''
+      argocd-chart-version:
+        description: Exact Argo CD Helm chart version to use for both revisions
+        type: string
+        default: '10.20.12'
+      diff-ignore:
+        description: Regular expression for lines to ignore in the rendered diff
+        type: string
+        default: ''
 
 permissions: {}
 
@@ -40,10 +48,16 @@ jobs:
           BASE_BRANCH: ${{ github.event.pull_request.base.sha }}
           TARGET_BRANCH: ${{ github.ref }}
           FILE_REGEX: ${{ inputs.file-regex }}
+          ARGOCD_CHART_VERSION: ${{ inputs.argocd-chart-version }}
+          DIFF_IGNORE: ${{ inputs.diff-ignore }}
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
           REPO_TOKEN: ${{ github.event.repository.private && github.token || '' }}
           REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
+          if [[ ! "$ARGOCD_CHART_VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+            echo "argocd-chart-version must be an exact X.Y.Z version" >&2
+            exit 1
+          fi
           scratch=$(mktemp -d "$RUNNER_TEMP/argocd-diff.XXXXXXXX")
           mkdir "$scratch/output"
           cat > "$scratch/values.yaml" <<'YAML'
@@ -88,7 +102,7 @@ jobs:
             "${volumes[@]}" \
             -e BASE_BRANCH="$BASE_BRANCH" -e TARGET_BRANCH -e FILE_REGEX \
             -e REPO="$GITHUB_REPOSITORY" -e MAX_DIFF_LENGTH=65000 \
-            -e ARGOCD_CHART_VERSION=10.20.12 \
+            -e ARGOCD_CHART_VERSION="$ARGOCD_CHART_VERSION" -e DIFF_IGNORE="$DIFF_IGNORE" \
             dagandersen/argocd-diff-preview:v0.2.20@sha256:856e34d30b02509adabd24f05af1a12e7e66c561dbb0807f8346e9b3aea3b795
 
           test -s "$scratch/output/diff.md"

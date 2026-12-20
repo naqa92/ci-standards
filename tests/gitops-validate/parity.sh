@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../static/lib.sh"
 
 only=${1:-all}
-case "$only" in all|clean|locked-helm|lint-config|invalid-schema|checkov|checkov-applicationset) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
+case "$only" in all|clean|mixed|locked-helm|lint-config|invalid-schema|checkov|checkov-applicationset) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
 name=gitops-validate
 workflow=.github/workflows/$name.yml
 [ -f "$workflow" ] || { err "$only : $workflow absent"; exit "$fail"; }
@@ -24,8 +24,9 @@ prepare() {
 }
 replay() {
   local scenario=$1 blocking=${2:-false} inputs
-  inputs=$(jq -cn --arg dir "$directory" --argjson blocking "$blocking" '
+  inputs=$(jq -cn --arg dir "$directory" --argjson blocking "$blocking" --arg exclude "${3:-}" '
     {"working-directory": $dir} + (if $blocking then {"fail-on-findings": true} else {} end)
+    + (if $exclude != "" then {"exclude-regex": $exclude} else {} end)
   ')
   log=$work/$scenario.log
   touch "$log"
@@ -52,6 +53,45 @@ if wanted clean; then
     replay "clean-$fixture"
     expect_result "clean-$fixture" success
   done
+fi
+
+if wanted mixed; then
+  prepare mixed raw
+  mkdir -p "$workspace/$directory/nested" "$workspace/.github/kubeconform/example.org"
+  printf 'replicas: 2\n' >"$workspace/$directory/nested/values.yaml"
+  cat >"$workspace/$directory/nested/widget.yml" <<'YAML'
+apiVersion: example.org/v1
+kind: Widget
+metadata:
+  name: demo
+spec:
+  replicas: 2
+YAML
+  exclude='^nested/values[.]yaml$'
+  replay mixed-missing false "$exclude"
+  expect_result mixed-missing failure
+  grep -Fq 'could not find schema for Widget' "$log" || err "mixed : schéma manquant accepté"
+
+  printf '%s\n' '{"properties":{"spec":{"properties":{"replicas":{"type":"integer"}}}}}' \
+    >"$workspace/.github/kubeconform/example.org/widget_v1.json"
+  # Un schéma local contradictoire ne doit pas remplacer celui du catalogue Kubernetes.
+  mkdir "$workspace/.github/kubeconform/v1"
+  printf '%s\n' '{"type":"string"}' >"$workspace/.github/kubeconform/v1/pod_v1.json"
+  replay mixed-valid false "$exclude"
+  expect_result mixed-valid success
+  grep -Fq 'Valid: 2' "$log" || err "mixed : le Pod et le Widget sont attendus"
+
+  sed -i 's/replicas: 2/replicas: invalid/' "$workspace/$directory/nested/widget.yml"
+  replay mixed-invalid false "$exclude"
+  expect_result mixed-invalid failure
+  grep -Fq 'Widget demo is invalid:' "$log" || err "mixed : le schéma local ne rejette pas le Widget invalide"
+
+  replay mixed-empty false '.*'
+  expect_result mixed-empty failure
+  grep -Fq 'No manifests rendered' "$log" || err "mixed : une sélection vide doit échouer"
+  replay mixed-pattern false '['
+  expect_result mixed-pattern failure
+  grep -Fq 'Invalid exclude-regex' "$log" || err "mixed : expression invalide ignorée"
 fi
 
 if wanted locked-helm; then

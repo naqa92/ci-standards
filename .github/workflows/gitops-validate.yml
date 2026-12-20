@@ -8,6 +8,10 @@ on:
         type: string
         required: false
         default: .
+      exclude-regex:
+        description: POSIX extended regex matching raw YAML paths relative to working-directory to exclude
+        type: string
+        default: ''
       fail-on-findings:
         description: Fail the job when Checkov reports a finding
         type: boolean
@@ -55,6 +59,7 @@ jobs:
         shell: bash
         env:
           WORKING_DIRECTORY: ${{ inputs.working-directory }}
+          EXCLUDE_REGEX: ${{ inputs.exclude-regex }}
           HELM_REPOSITORY_CONFIG: ${{ runner.temp }}/gitops-helm-repositories.yaml
           HELM_REPOSITORY_CACHE: ${{ runner.temp }}/gitops-helm-repository-cache
         run: |
@@ -83,9 +88,16 @@ jobs:
             fi
             helm template gitops-validation "$directory" --include-crds > "$rendered"
           else
+            excluded() { [[ -n "$EXCLUDE_REGEX" && $1 =~ $EXCLUDE_REGEX ]]; }
             shopt -s globstar nullglob
             for manifest in "$directory"/**/*.yaml "$directory"/**/*.yml; do
               [[ -f "$manifest" && ! -L "$manifest" ]] || continue
+              if excluded "${manifest#"$directory"/}"; then
+                continue
+              elif [[ $? == 2 ]]; then
+                echo "Invalid exclude-regex" >&2
+                exit 1
+              fi
               cat -- "$manifest"
               printf '\n---\n'
             done > "$rendered"
@@ -140,6 +152,7 @@ jobs:
           kubeconform -strict -summary \
             -schema-location 'https://raw.githubusercontent.com/yannh/kubernetes-json-schema/d1c4696e4196b30341bd6831f1eaead0585ce936/{{.NormalizedKubernetesVersion}}-standalone{{.StrictSuffix}}/{{.ResourceKind}}{{.KindSuffix}}.json' \
             -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/6e41066928e40c53fca051e347546547ec96bb43/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            -schema-location '.github/kubeconform/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
             "$RUNNER_TEMP/gitops-rendered/manifests.yaml"
 
       - uses: $/.github/actions/gitops-checkov-install
