@@ -41,6 +41,13 @@ if [[ -f "$argo_test" && ( -z "$target" || "$target" = argocd-diff-preview ) ]];
           (.permissions // {}) as $p | all($p | to_entries[]; .value == "read")
         end)
   ' >/dev/null || err "$argo_test : deux appels synthétiques distincts sans secret, et droit de commentaire limité à ces appels, attendus"
+  replay=.jobs.replay-diff-preview-push
+  expect_if "$argo_test" "$replay.if" "github.repository == 'naqa92/ci-standards' && github.event_name == 'push'"
+  yq -o=json "$replay" "$argo_test" | jq -e '
+    .permissions == {"contents":"read"} and ."continue-on-error" != true and
+    any(.steps[]; ."continue-on-error" != true and .if == null and
+      .run == "devbox run -- bash tests/argocd-diff-preview/parity.sh push-no-comment")
+  ' >/dev/null || err "$argo_test : rejeu bloquant du push de main en lecture seule attendu"
 fi
 [ "$target" != argocd-diff-preview ] || exit "$fail"
 
