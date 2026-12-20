@@ -142,6 +142,9 @@ for arg in "$@"; do
     -e:ARGOCD_CHART_VERSION=*|--env:ARGOCD_CHART_VERSION=*)
       printf '%s\n' "${arg#*=}" >> "$DOCKER_WITNESS/chart-version"
       ;;
+    -e:DIFF_IGNORE=*)
+      printf '%s\n' "${arg#*=}" >> "$DOCKER_WITNESS/diff-ignore"
+      ;;
     -v:*:/argocd-config/values.yaml|-v:*:/argocd-config/values.yaml:*|--volume:*:/argocd-config/values.yaml|--volume:*:/argocd-config/values.yaml:*)
       values=${arg%%:/argocd-config/values.yaml*}
       path=$(realpath -e -- "$values" 2>/dev/null) || path=
@@ -246,5 +249,19 @@ for private in false true; do
     err "repo-credentials : seule la source officielle de Redis doit être surchargée (private=$private)"
   fi
 done
+
+mkdir "$tmp/override"
+inputs='{"argocd-chart-version":"10.20.11","diff-ignore":"(updated at:|nonce/)"}'
+result=$(PATH="$tmp/bin:$PATH" DOCKER_WITNESS="$tmp/override" REPLAY_GITHUB="$event" \
+  node tests/checks/replay.mjs "$PWD" "$tmp/override" "$tmp" "$name" "$inputs")
+[ "$(jq -r '.result' <<<"$result")" = success ] || err "repo-credentials : échec du rendu personnalisé"
+[[ $(cat "$tmp/override/chart-version") == 10.20.11 && $(cat "$tmp/override/diff-ignore") == '(updated at:|nonce/)' ]] ||
+  err "repo-credentials : options de rendu personnalisées perdues"
+
+inputs='{"argocd-chart-version":"latest"}'
+result=$(PATH="$tmp/bin:$PATH" DOCKER_WITNESS="$tmp" REPLAY_GITHUB="$event" \
+  node tests/checks/replay.mjs "$PWD" "$tmp" "$tmp" "$name" "$inputs")
+[[ $(jq -r '.result' <<<"$result") == failure && ! -e "$tmp/rendered" ]] ||
+  err "repo-credentials : une version flottante doit échouer avant Docker"
 
 exit "$fail"
