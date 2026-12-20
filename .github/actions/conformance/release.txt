@@ -1,2 +1,1 @@
 commit: $Format:%H$
-refs: $Format:%D$

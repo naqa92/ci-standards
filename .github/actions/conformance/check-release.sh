@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Release d'un appel central : le tag `# vX.Y.Z` du ci.yml jugé désigne le SHA épinglé dans le dépôt ci-standards qui sert l'appelant.
-# `release.txt` est expansé par `export-subst` dans l'archive que le runner télécharge au SHA du workflow appelé : commit de l'archive et tags qui le désignent.
-# À exécuter : devbox run -- bash .github/actions/conformance/check-release.sh <release.txt> <tag> <sha>
+# Les tags de l’archive peuvent dater du premier téléchargement du SHA, avant la release.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -11,14 +9,16 @@ check_release_args "$tag" "$sha"
 [ -f "$file" ] || { echo "FAIL: $file absent" >&2; exit 1; }
 
 commit=$(sed -n 's/^commit: //p' "$file")
-refs=$(sed -n 's/^refs: //p' "$file")
-if [[ "$commit" == *'$Format:'* || "$refs" == *'$Format:'* ]] || ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
-  echo "FAIL: $file non expansé (commit '$commit') : l'action n'a pas été téléchargée par archive, export-subst n'a rien résolu" >&2
+if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "FAIL: $file sans SHA de commit valide, vérifier export-subst" >&2
   exit 1
 fi
+[ "$commit" = "$sha" ] || { echo "FAIL: SHA épinglé $sha différent du commit $commit de l’action" >&2; exit 1; }
 
-tags=$(tr ',' '\n' <<<"$refs" | sed -n 's/^[[:space:]]*tag: //p')
-listed=$(tr '\n' ' ' <<<"$tags" | sed 's/ $//')
-[ "$commit" = "$sha" ] || err "SHA épinglé $sha différent du commit $commit servi par le dépôt ci-standards de cet appel"
-grep -qxF -- "$tag" <<<"$tags" || err "tag $tag ne désigne pas le commit $sha du dépôt ci-standards de cet appel (tags de ce commit : ${listed:-aucun})"
+ref="refs/tags/$tag"
+refs=$(git ls-remote --tags https://github.com/naqa92/ci-standards.git "$ref" "$ref^{}") ||
+  { echo "FAIL: lecture du tag $tag impossible" >&2; exit 1; }
+# Pour un tag annoté, seule la ligne ^{} contient le commit.
+target=$(awk -v ref="$ref" '$2 == ref {direct=$1} $2 == ref "^{}" {peeled=$1} END {print peeled ? peeled : direct}' <<<"$refs")
+[ "$target" = "$sha" ] || err "tag $tag attendu sur $sha, obtenu ${target:-aucun commit}"
 exit "$fail"

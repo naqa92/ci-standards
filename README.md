@@ -463,7 +463,7 @@ jobs:
 
 ## conformance
 
-Le juge vérifie que les blocs viennent de `naqa92/ci-standards` et portent tous le SHA du workflow exécuté. Le fichier `release.txt`, développé par `export-subst` dans l’archive de l’action, relie le commit à son tag. Le juge vérifie aussi les blocs requis selon les fichiers de l’application, leurs dépendances, les permissions, les secrets nommés, les paramètres GitOps et les règles Renovate conservées depuis la base de la PR.
+Le juge vérifie que les blocs viennent de `naqa92/ci-standards` et portent tous le SHA du workflow exécuté. Le fichier `release.txt`, développé par `export-subst` dans l’archive de l’action, confirme le commit de l’action. Le juge résout le tag auprès du dépôt public avec `git ls-remote`, car une archive téléchargée avant la release peut ignorer ce tag. Le juge vérifie aussi les blocs requis selon les fichiers de l’application, leurs dépendances, les permissions, les secrets nommés, les paramètres GitOps et les règles Renovate conservées depuis la base de la PR.
 
 Le juge contrôle chaque appel à `update-gitops`, y compris quand le job est renommé ou qu'un workflow existant est migré. Il attend les deux secrets de la GitHub App, une dépendance à `release`, la clé `.spec.image` et l'image `ghcr.io/<propriétaire>/<repo>` en minuscules d'après `origin`.
 

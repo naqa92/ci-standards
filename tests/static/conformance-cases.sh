@@ -266,40 +266,47 @@ grep -qF '2.7.1' <<<"$install" || err "conformance.yml : l'étape d'installation
 grep -qE '(^|[^0-9a-f])[0-9a-f]{64}([^0-9a-f]|$)' <<<"$install" || err "conformance.yml : l'étape d'installation de jactionlint ne vérifie aucune somme SHA-256"
 if grep -q 'rhysd/actionlint' .github/workflows/conformance.yml; then err "conformance.yml : installe encore rhysd/actionlint"; fi
 
-# Release : `release.txt` (expansé par `export-subst` dans l'archive que le runner télécharge) donne le commit de l'action et les tags qui le désignent ;
-# le tag du commentaire `# vX.Y.Z` doit y figurer, et le commit doit être le SHA épinglé.
-# release_case <cas> <rc attendu> <contenu de release.txt> [<message attendu>] : le juge reçoit le tag et le SHA de la fixture.
+(
+# L'archive fournit le commit. Les tags sont lus sur le dépôt public au moment de l'appel.
+git() {
+  if [ "$1" != ls-remote ]; then command git "$@"; return; fi
+  [ "$3" = https://github.com/naqa92/ci-standards.git ] || return 1
+  printf '%s\n' "$REMOTE_REFS"
+}
+export -f git
 release_case() {
-  local name=$1 want=$2 content=$3 msg=${4:-} rc=0 out
+  local name=$1 want=$2 content=$3 refs=$4 msg=${5:-} rc=0 out
   mkdir -p "$work/release-$name"
   printf '%s\n' "$content" >"$work/release-$name/release.txt"
-  out=$(bash "$release" "$work/release-$name/release.txt" "$tag" "$sha" 2>&1) || rc=$?
-  [ "$rc" -eq "$want" ] || err "release $name : code $rc au lieu de $want ($(head -c 300 <<<"$out" | tr '\n' ' '))"
-  [ -z "$msg" ] || grep -qF -- "$msg" <<<"$out" || err "release $name : le refus ne dit pas '$msg' ($(head -c 300 <<<"$out" | tr '\n' ' '))"
+  out=$(REMOTE_REFS="$refs" bash "$release" "$work/release-$name/release.txt" "$tag" "$sha" 2>&1) || rc=$?
+  [ "$rc" -eq "$want" ] || err "release $name : code $rc au lieu de $want ($out)"
+  [ -z "$msg" ] || grep -qF -- "$msg" <<<"$out" || err "release $name : le refus ne dit pas '$msg' ($out)"
 }
 [ -f "$release" ] || err "$release absent"
-release_case nominal 0 "commit: $sha
-refs: HEAD -> main, tag: $tag, origin/main"
-release_case nominal-plusieurs-tags 0 "commit: $sha
-refs: tag: v1.0.1, tag: $tag"
-release_case tag-absent 1 "commit: $sha
-refs: HEAD -> main, origin/main" "tag $tag"
+ref="$sha	refs/tags/$tag"
+other="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	refs/tags/$tag"
+release_case nominal 0 "commit: $sha" "$ref"
+release_case nominal-plusieurs-tags 0 "commit: $sha" "$ref
+$ref.1"
+release_case tag-annote 0 "commit: $sha" "$other
+$ref^{}"
+release_case tag-absent 1 "commit: $sha" "" "tag $tag"
 release_case tag-autre-sha 1 "commit: $sha
-refs: HEAD -> main, tag: v1.0.1" "v1.0.1"
-release_case tag-proche 1 "commit: $sha
-refs: tag: ${tag}0, tag: x$tag" "tag $tag"
-release_case sha-different 1 "commit: ${sha//a/b}
-refs: tag: $tag" "$sha"
+refs: tag: $tag" "$other" "tag $tag"
+release_case tag-proche 1 "commit: $sha" "${ref}0" "tag $tag"
+release_case sha-different 1 "commit: ${sha//a/b}" "$ref" "$sha"
 release_case non-expanse 1 'commit: $Format:%H$
-refs: $Format:%D$' "export-subst"
-release_case commit-non-expanse 1 "commit: \$Format:%H\$
-refs: tag: $tag" "export-subst"
+refs: $Format:%D$' "$ref" "export-subst"
+release_case commit-non-expanse 1 'commit: $Format:%H$' "$ref" "export-subst"
 rc=0; bash "$release" "$work/absent.txt" "$tag" "$sha" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 1 ] || err "release : release.txt absent : code $rc au lieu de 1"
 rc=0; bash "$release" "$work/release-nominal/release.txt" nope "$sha" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] || err "release : tag mal formé : code $rc au lieu de 2"
 rc=0; bash "$release" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 2 ] || err "release : usage sans argument : code $rc au lieu de 2"
+
+exit "$fail"
+) || fail=1
 
 ci_case image-origine '.jobs.update-gitops.with.image = "ghcr.io/naqa92/autre-repo"'
 ci_case image-path '.jobs.update-gitops.with."image-path" = ".image.tag"'

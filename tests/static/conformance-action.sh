@@ -76,11 +76,24 @@ expect 0 "PR qui ajoute renovate.json absent de sa base"
 
 # Release : le tag du premier appel doit désigner le SHA épinglé dans le dépôt qui sert l'appelant (`release.txt` de l'archive de l'action).
 repo release naqa92
+git() {
+  if [ "$1" = ls-remote ]; then
+    printf '%s\trefs/tags/v1.0.0\n' "$REMOTE_COMMIT"
+  else
+    command git "$@"
+  fi
+}
+export -f git
+export REMOTE_COMMIT=$sha
+action_release release "commit: $sha
+refs: HEAD -> main"
+expect 0 "release vérifiée même quand le tag manque dans l'archive"
 action_release release "commit: $sha
 refs: HEAD -> main, tag: v1.0.0"
 expect 0 "release vérifiée : tag et commit de l'archive concordent"
+export REMOTE_COMMIT=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 action_release release "commit: $sha
-refs: HEAD -> main, tag: v1.0.1"
+refs: HEAD -> main, tag: v1.0.0"
 expect 1 "release vérifiée : le tag du commentaire ne désigne pas ce commit"
 grep -q "tag v1.0.0" <<<"$out" || err "release vérifiée : le refus ne nomme pas le tag ($(head -c 300 <<<"$out" | tr '\n' ' '))"
 action_release release 'commit: $Format:%H$

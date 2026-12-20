@@ -36,7 +36,6 @@ runs:
         fi
         rc=0
         bash "$ACTION_PATH/check-private-output.sh" "$APP" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}" || rc=1
-        # Tag et SHA lus dans le ci.yml : `release.txt`, expansé par l'archive de l'action, dit quels tags désignent le commit servi.
         if [ "$CHECK_RELEASE" = true ]; then
           bash "$ACTION_PATH/check-release.sh" "$ACTION_PATH/release.txt" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}" || rc=1
         fi
