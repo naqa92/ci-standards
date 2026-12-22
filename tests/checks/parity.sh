@@ -115,7 +115,7 @@ for scenario in "${scenarios[@]}"; do
   case "$scenario" in
     node|node-format|node-install|tag-prefix)
       language=node manifest=package.json expected_version=1.4.10
-      cp "$npm"/{package.json,package-lock.json,app.js} "$app/"
+      cp "$npm"/{.npmrc,package.json,package-lock.json,app.js} "$app/"
       jq '.version = "1.4.7"' "$npm/package.json" >"$app/package.json"
       printf '.github/\nrenovate.json\n' >"$app/.prettierignore"
       ;;
