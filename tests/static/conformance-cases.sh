@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Juges de l'action `.github/actions/conformance` (check-private-output.sh, check-renovate-output.sh) rejoués sur la fixture conforme (rc 0) et sur
+# Juges de l'action `.github/actions/conformance` (check-private-output.sh, check-renovate-output.sh, check-age-gate.sh) rejoués sur la fixture conforme (rc 0) et sur
 # une déviante par écart, bâtie ici depuis la conforme : chacune est refusée (rc 1) et la conforme reste intacte.
 # À exécuter depuis la racine du repo : devbox run -- bash tests/static/conformance-cases.sh
 set -euo pipefail
@@ -7,9 +7,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 conforme="$PWD/tests/fixtures/conformance/conforme"
 private="$PWD/.github/actions/conformance/check-private-output.sh" renovate="$PWD/.github/actions/conformance/check-renovate-output.sh"
+gate="$PWD/.github/actions/conformance/check-age-gate.sh"
 tag=v1.0.0 sha=1234567890abcdef1234567890abcdef12345678
 release="$PWD/.github/actions/conformance/check-release.sh"
-for j in "$private" "$renovate"; do [ -f "$j" ] || err "$j absent"; done
+for j in "$private" "$renovate" "$gate"; do [ -f "$j" ] || err "$j absent"; done
 command -v jactionlint >/dev/null || err "jactionlint absent du PATH (devbox run -- bash tests/static/conformance-cases.sh)"
 [ "$fail" = 0 ] || exit 1
 work=$(mktemp -d)
@@ -354,6 +355,42 @@ sans_preset="$work/sans-preset/.github/actions/conformance"
 mkdir -p "$sans_preset"
 cp "$(dirname "$renovate")/check-renovate-output.sh" "$(dirname "$renovate")/lib.sh" "$sans_preset/"
 verdict 1 "preset-absent" bash "$sans_preset/check-renovate-output.sh" "$work/conforme"
+# Délai de 3 jours : gate_case <attendu 0|1> <cas> <lockfile> <fichier de config> <contenu> ; la conforme plus un lockfile et sa config.
+gate_case() {
+  local want=$1 name=delai-$2 lock=$3 config=$4 content=$5
+  app "$name"
+  mkdir -p "$(dirname "$work/$name/$lock")" "$(dirname "$work/$name/$config")"
+  touch "$work/$name/$lock"
+  printf '%b' "$content" >"$work/$name/$config"
+  verdict "$want" "$name" bash "$gate" "$work/$name"
+}
+verdict 0 "delai-sans-lockfile" bash "$gate" "$work/conforme"
+gate_case 0 npm package-lock.json .npmrc 'fund=false\nmin-release-age=3\n'
+gate_case 0 npm-sous-dossier web/package-lock.json web/.npmrc 'min-release-age = 3\n'
+gate_case 1 npm-config-a-la-racine web/package-lock.json .npmrc 'min-release-age=3\n'
+gate_case 1 npm-un-jour package-lock.json .npmrc 'min-release-age=1\n'
+gate_case 1 npm-trente-jours package-lock.json .npmrc 'min-release-age=30\n'
+gate_case 1 npm-commente package-lock.json .npmrc '#min-release-age=3\n'
+gate_case 0 pnpm pnpm-lock.yaml pnpm-workspace.yaml 'minimumReleaseAge: 4320 # 3 jours\n'
+gate_case 1 pnpm-sans-delai pnpm-lock.yaml pnpm-workspace.yaml 'packages: []\n'
+gate_case 0 yarn yarn.lock .yarnrc.yml 'npmMinimalAgeGate: 3d\n'
+gate_case 0 yarn-config-parente web/yarn.lock .yarnrc.yml 'npmMinimalAgeGate: 4320\n'
+gate_case 1 yarn-sans-delai yarn.lock .yarnrc.yml 'nodeLinker: node-modules\n'
+gate_case 0 bun bun.lock bunfig.toml '[install]\nminimumReleaseAge = 259200\n'
+gate_case 1 bun-sans-delai bun.lock bunfig.toml '[install]\n'
+gate_case 0 uv api/uv.lock api/pyproject.toml '[tool.uv]\nexclude-newer = "3 days"\n'
+gate_case 1 uv-sans-delai api/uv.lock api/pyproject.toml '[tool.uv]\npackage = false\n'
+gate_case 0 cargo-config-parente crates/a/Cargo.lock .cargo/config.toml '[registry]\nglobal-min-publish-age = "3 days"\n'
+gate_case 1 cargo-sans-delai Cargo.lock .cargo/config.toml '[net]\nretry = 3\n'
+gate_case 0 fixture-ignoree tests/fixtures/a/package-lock.json README.md 'x\n'
+gate_case 0 node-modules-ignore web/node_modules/a/yarn.lock README.md 'x\n'
+app delai-message
+mkdir "$work/delai-message/web" && touch "$work/delai-message/web/package-lock.json"
+out=$(bash "$gate" "$work/delai-message" 2>&1) || true
+[ "$out" = "FAIL: web/package-lock.json : délai de 3 jours absent, attendu « min-release-age=3 » dans web/.npmrc" ] || err "delai-message : $out"
+mkdir "$work/hors-git"
+verdict 1 "delai-hors-git" env GIT_CEILING_DIRECTORIES="$work" bash "$gate" "$work/hors-git"
+verdict 2 "delai-usage-sans-argument" bash "$gate"
 verdict 2 "usage-sans-argument" bash "$private"
 verdict 2 "usage-option-inconnue" bash "$renovate" "$work/conforme" --inconnue
 # bin_sans <outil> : PATH réduit aux commandes des juges, sans <outil>.

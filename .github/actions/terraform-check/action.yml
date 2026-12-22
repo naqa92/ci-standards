@@ -66,6 +66,8 @@ runs:
         UV_PYTHON: "3.15"
         UV_PYTHON_PREFERENCE: only-managed
         UV_NO_CONFIG: "1"
+        # UV_NO_CONFIG écarte aussi exclude-newer du pyproject, que --locked compare au lock.
+        UV_EXCLUDE_NEWER: 3 days
         ACTION_PATH: ${{ github.action_path }}
       run: |
         export UV_PROJECT_ENVIRONMENT="$RUNNER_TEMP/checkov-venv"

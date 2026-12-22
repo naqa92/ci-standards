@@ -63,6 +63,12 @@ grep -q "règle propre au repo perdue" <<<"$out" || err "PR qui perd une règle 
 action pr-regle-perdue ""
 expect 0 "push (sans base) : aucune comparaison"
 
+repo sans-delai naqa92
+touch "$work/sans-delai/package-lock.json"
+action sans-delai ""
+expect 1 "lockfile sans le délai de 3 jours"
+grep -q "package-lock.json : délai de 3 jours absent" <<<"$out" || err "lockfile sans délai : le refus ne le nomme pas ($(head -c 300 <<<"$out" | tr '\n' ' '))"
+
 repo base-sans-renovate naqa92
 git -C "$work/base-sans-renovate" rm -q renovate.json
 git -C "$work/base-sans-renovate" -c user.name=t -c user.email=t@example.com commit -q -m "base sans renovate.json"

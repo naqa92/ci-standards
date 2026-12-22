@@ -1,5 +1,5 @@
 name: conformance
-description: Judges the app's ci.yml and renovate.json against the standard; fails on any deviation
+description: Judges the app's ci.yml, renovate.json and package-manager release age against the standard; fails on any deviation
 
 inputs:
   path:
@@ -14,7 +14,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Judge ci.yml and renovate.json
+    - name: Judge ci.yml, renovate.json and release age
       shell: bash
       env:
         APP: ${{ inputs.path }}
@@ -46,4 +46,5 @@ runs:
           if git -C "$APP" show "origin/$GITHUB_BASE_REF:renovate.json" >"$base" 2>/dev/null; then args+=(--input "$base"); fi
         fi
         bash "$ACTION_PATH/check-renovate-output.sh" "$APP" "${args[@]}" || rc=1
+        bash "$ACTION_PATH/check-age-gate.sh" "$APP" || rc=1
         exit "$rc"
