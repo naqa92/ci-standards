@@ -696,7 +696,7 @@ Le fichier `renovate.json` de la source suit les versions de jactionlint, Gitlea
 
 Dans `gitops-validate.yml`, mettre à jour manuellement les versions dans les URL de téléchargement de kubectl, Helm, kube-linter et kubeconform, ainsi que leurs sommes SHA-256 dans la même PR.
 
-Dans `tests/fixtures/lint-dotnet/vuln/Fixture.csproj`, Renovate laisse `Newtonsoft.Json` en version `12.0.1` pour que le test vérifie la détection de la vulnérabilité par NuGetAudit. Cette exception reste locale à la source.
+Dans `tests/fixtures/lint-dotnet/vuln/Fixture.csproj`, Renovate laisse `Newtonsoft.Json` en version `12.0.1` pour que le test vérifie la détection de la vulnérabilité par NuGetAudit. Dans `tests/fixtures/lint-dotnet/below-high/Fixture.csproj`, il laisse de même `NuGet.Packaging` et `System.IdentityModel.Tokens.Jwt`, pour que le test garde ses avis low et moderate. Ces exceptions restent locales à la source.
 
 Le délai de 3 jours sur les digests vise un tag d'action tiers déplacé vers un commit malveillant. Sa limite : avec github-tags, l'âge se mesure au `committedDate`, que l'attaquant peut antidater. Le délai ne bloque donc qu'un déplacement de tag non antidaté.
 

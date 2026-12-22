@@ -76,6 +76,13 @@
       "enabled": false
     },
     {
+      "description": "Le test NuGetAudit doit garder ses avis low et moderate.",
+      "matchManagers": ["nuget"],
+      "matchFileNames": ["tests/fixtures/lint-dotnet/below-high/Fixture.csproj"],
+      "matchPackageNames": ["NuGet.Packaging", "System.IdentityModel.Tokens.Jwt"],
+      "enabled": false
+    },
+    {
       "description": "Patchs et digests : attendre 3 jours",
       "matchUpdateTypes": [
         "patch",
