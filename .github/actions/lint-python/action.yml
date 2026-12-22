@@ -58,4 +58,63 @@ runs:
         export PATH="$RUNNER_TEMP/uv-bin:$PATH"
         args=()
         for id in $AUDIT_IGNORE; do args+=(--ignore-until-fixed "$id"); done
+
+        # uv audit n'a pas de seuil de gravité : un premier passage liste les avis, OSV donne leur gravité.
+        status=0
+        report=$(uv audit --frozen --output-format json) || status=$?
+        if [ "$status" -gt 1 ] || [ -z "$report" ]; then
+          echo "::error::uv audit n'a pas rendu la liste des avis"
+          exit 1
+        fi
+        # Textes externes : ni saut de ligne ni commande GitHub au journal, et seuls des ID bien formés vont dans une URL.
+        advisories=$(jq -r '
+          def clean: tostring | gsub("\\p{Cc}+"; " ") | gsub("::"; ": :") | gsub("##\\["; "# #[");
+          def valid: test("\\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\\z");
+          .vulnerabilities[] | [
+            (.id | if valid then . else "" end),
+            ([.aliases[] | select(startswith("GHSA-") and valid)] | join(" ")),
+            ("\(.display_id // .id) \(.dependency.name) \(.dependency.version)" | clean),
+            (.summary // "" | clean)
+          ] | join("\u001f")' <<<"$report")
+        severity() { # par Python : urllib suit HTTPS_PROXY
+          uv run --no-sync python -I - "$1" <<'PY'
+        import json, sys, time, urllib.error, urllib.request
+
+        for attempt in range(3):
+            try:
+                with urllib.request.urlopen(f"https://api.osv.dev/v1/vulns/{sys.argv[1]}", timeout=20) as response:
+                    print((json.load(response).get("database_specific") or {}).get("severity") or "")
+                break
+            except urllib.error.HTTPError as error:
+                if error.code != 429 and error.code < 500 or attempt == 2:
+                    sys.exit(f"OSV : HTTP {error.code}")
+            except OSError as error:
+                if attempt == 2:
+                    sys.exit(f"OSV injoignable : {type(error).__name__}")
+            time.sleep(2**attempt)
+        PY
+        }
+        while IFS=$'\x1f' read -r id aliases label summary; do
+          [ -n "$label" ] || continue
+          level=""
+          if [ -n "$id" ]; then
+            level=$(severity "$id") || level=UNREACHABLE
+            if [ -z "$level" ]; then
+              # Écarté seulement si chaque alias GHSA est LOW ou MODERATE.
+              for alias in $aliases; do
+                level=$(severity "$alias") || level=UNREACHABLE
+                case "$level" in LOW | MODERATE) ;; *) break ;; esac
+              done
+            fi
+          fi
+          case "$level" in
+            LOW | MODERATE)
+              echo "Avis non bloquant ($level) : $label : $summary"
+              args+=(--ignore "$id")
+              ;;
+            HIGH | CRITICAL) ;;
+            *) echo "Avis de gravité inconnue, bloquant : $label" ;;
+          esac
+        done <<<"$advisories"
+
         uv audit --frozen "${args[@]}"

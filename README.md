@@ -40,7 +40,7 @@ jobs:
 
 ## lint-python
 
-Lance ruff (`check` et `format --check`) avec la version verrouillée par le `uv.lock` de l'appelant (`uv run ruff`), puis `uv audit --frozen` sur tout le lock, dépendances de dev comprises. uv est téléchargé et vérifié par SHA256. Un avis publié sur une dépendance fait échouer le job ; un avis sans correctif se déclare dans `audit-ignore`.
+Lance ruff (`check` et `format --check`) avec la version verrouillée par le `uv.lock` de l'appelant (`uv run ruff`), puis `uv audit --frozen` sur tout le lock, dépendances de dev comprises. uv est téléchargé et vérifié par SHA256. Seul un avis high ou critical, ou de gravité inconnue, fait échouer le job ; un avis sans correctif se déclare dans `audit-ignore`. La gravité est lue dans OSV (`api.osv.dev`, sur l'ID puis ses alias GHSA) : un avis low ou moderate est écrit au journal puis écarté ; une gravité absente (cas des paquets malveillants) ou une source injoignable n'écarte rien. Un statut de projet que `uv audit` refuse fait aussi échouer le job.
 
 | | |
 |---|---|
@@ -160,7 +160,7 @@ jobs:
 
 ## lint-dotnet
 
-Installe le SDK .NET fixé par `sdk.version` (`X.Y.Z`) dans le `global.json` de l'appelant, que Renovate fait monter sans configuration (manager `nuget`, dépendance `dotnet-sdk`). Restaure les dépendances sur les `packages.lock.json` (`--locked-mode` : un lockfile qui ne suit plus le projet fait échouer le job), lance `dotnet format --verify-no-changes`, puis audite les dépendances par une restauration où NuGetAudit passe en erreur, transitifs compris : un avis écarté par un `NuGetAuditSuppress` du projet n'est plus signalé. Le dossier contient exactement un `.sln`, `.slnx` ou `.csproj`, et chaque projet son `packages.lock.json` (`RestorePackagesWithLockFile`) ; sinon le job échoue avec un message, même avec `fail-on-findings: false`. Les tests restent dans le dépôt appelant.
+Installe le SDK .NET fixé par `sdk.version` (`X.Y.Z`) dans le `global.json` de l'appelant, que Renovate fait monter sans configuration (manager `nuget`, dépendance `dotnet-sdk`). Restaure les dépendances sur les `packages.lock.json` (`--locked-mode` : un lockfile qui ne suit plus le projet fait échouer le job), lance `dotnet format --verify-no-changes`, puis audite les dépendances par une restauration avec NuGetAudit, transitifs compris : un avis high (NU1903) ou critical (NU1904) fait échouer le job, un avis low ou moderate reste un avertissement au journal (le `TreatWarningsAsErrors` du projet ne s'applique pas à cette restauration) ; un avis écarté par un `NuGetAuditSuppress` du projet n'est plus signalé. Le dossier contient exactement un `.sln`, `.slnx` ou `.csproj`, et chaque projet son `packages.lock.json` (`RestorePackagesWithLockFile`) ; sinon le job échoue avec un message, même avec `fail-on-findings: false`. Les tests restent dans le dépôt appelant.
 
 | | |
 |---|---|

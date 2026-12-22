@@ -49,10 +49,10 @@ runs:
       run: dotnet format --verify-no-changes --no-restore
 
     # `dotnet list package --vulnerable` rend 0 même sur une vulnérabilité : la restauration en erreur rend le verdict,
-    # et respecte les NuGetAuditSuppress du projet.
+    # et respecte les NuGetAuditSuppress du projet. TreatWarningsAsErrors du projet ferait bloquer low et moderate.
     - name: Dependency audit
       id: audit
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       continue-on-error: true
-      run: dotnet restore --force --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all '-warnaserror:NU1901;NU1902;NU1903;NU1904'
+      run: dotnet restore --force --locked-mode -p:NuGetAudit=true -p:NuGetAuditMode=all -p:TreatWarningsAsErrors=false '-warnaserror:NU1903;NU1904'
