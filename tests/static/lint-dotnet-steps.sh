@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# lint-dotnet : setup-dotnet épinglée par SHA et SDK du global.json de l'appelant, dépendances restaurées sur le lockfile, audit en erreur.
+# lint-dotnet : setup-dotnet épinglée par SHA et SDK du global.json de l'appelant, dépendances restaurées et auditées sur le lockfile.
 # La garde est rejouée : sans SDK X.Y.Z, sans cible unique ou sans packages.lock.json, le job échoue avec un message.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -15,7 +15,6 @@ grep -qE '^dotnet restore --locked-mode ' <<<"$(step '.name == "Install the lock
 grep -qE '^dotnet format --verify-no-changes --no-restore$' <<<"$(step '.id == "format"' .run)" || err "$action : l'étape format doit vérifier sans réécrire ni restaurer"
 audit=$(step '.id == "audit"' .run)
 grep -qF -- '--locked-mode' <<<"$audit" || err "$action : l'audit doit lire le lockfile"
-grep -qF -- "-warnaserror:NU1901;NU1902;NU1903;NU1904" <<<"$audit" || err "$action : l'audit doit mettre en erreur toutes les sévérités NuGetAudit"
 
 guard=$(step '.name == "Check the .NET project files"' .run)
 [ -n "$guard" ] && [ "$guard" != null ] || { err "$action : garde introuvable"; exit "$fail"; }

@@ -120,9 +120,26 @@ jobs:
       working-directory: tests/fixtures/audit/nofix
       audit-ignore: PYSEC-2026-1325
 
+  lint-python-audit-below-high:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/audit/below-high
+
+  lint-python-audit-unknown-vuln:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-python.yml
+    with:
+      working-directory: tests/fixtures/audit/unknown-vuln
+      fail-on-findings: false
+
   lint-python-audit:
     if: always() && github.repository == 'naqa92/ci-standards'
-    needs: [lint-python-audit-clean, lint-python-audit-prod-vuln, lint-python-audit-dev-vuln, lint-python-audit-nofix]
+    needs: [lint-python-audit-clean, lint-python-audit-prod-vuln, lint-python-audit-dev-vuln, lint-python-audit-nofix, lint-python-audit-below-high, lint-python-audit-unknown-vuln]
     runs-on: ubuntu-latest
     permissions: {}
     env:
@@ -130,18 +147,26 @@ jobs:
       PROD: ${{ needs.lint-python-audit-prod-vuln.result }}
       DEV: ${{ needs.lint-python-audit-dev-vuln.result }}
       NOFIX: ${{ needs.lint-python-audit-nofix.result }}
+      BELOW_HIGH: ${{ needs.lint-python-audit-below-high.result }}
+      UNKNOWN: ${{ needs.lint-python-audit-unknown-vuln.result }}
       CLEAN_FINDINGS: ${{ needs.lint-python-audit-clean.outputs.findings }}
       PROD_FINDINGS: ${{ needs.lint-python-audit-prod-vuln.outputs.findings }}
       DEV_FINDINGS: ${{ needs.lint-python-audit-dev-vuln.outputs.findings }}
       NOFIX_FINDINGS: ${{ needs.lint-python-audit-nofix.outputs.findings }}
+      BELOW_HIGH_FINDINGS: ${{ needs.lint-python-audit-below-high.outputs.findings }}
+      UNKNOWN_FINDINGS: ${{ needs.lint-python-audit-unknown-vuln.outputs.findings }}
     steps:
-      - name: Clean lock reports no finding, vulnerable prod and dev locks report one, an advisory without fix ignored by ID reports none
+      - name: Clean, low or moderate only and ignored locks report no finding, high and unknown severity locks report one
         run: |
           test "$CLEAN" = success
           test "$PROD" = success
           test "$DEV" = success
           test "$NOFIX" = success
+          test "$BELOW_HIGH" = success
+          test "$UNKNOWN" = success
           test "$CLEAN_FINDINGS" = false
           test "$PROD_FINDINGS" = true
           test "$DEV_FINDINGS" = true
           test "$NOFIX_FINDINGS" = false
+          test "$BELOW_HIGH_FINDINGS" = false
+          test "$UNKNOWN_FINDINGS" = true

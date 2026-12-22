@@ -49,24 +49,36 @@ jobs:
       working-directory: tests/fixtures/lint-dotnet/vuln
       fail-on-findings: false
 
+  lint-dotnet-below-high:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/lint-dotnet.yml
+    with:
+      working-directory: tests/fixtures/lint-dotnet/below-high
+
   lint-dotnet:
     if: always() && github.repository == 'naqa92/ci-standards'
-    needs: [lint-dotnet-clean, lint-dotnet-badformat, lint-dotnet-vuln]
+    needs: [lint-dotnet-clean, lint-dotnet-badformat, lint-dotnet-vuln, lint-dotnet-below-high]
     runs-on: ubuntu-latest
     permissions: {}
     env:
       CLEAN: ${{ needs.lint-dotnet-clean.result }}
       BADFORMAT: ${{ needs.lint-dotnet-badformat.result }}
       VULN: ${{ needs.lint-dotnet-vuln.result }}
+      BELOW_HIGH: ${{ needs.lint-dotnet-below-high.result }}
       CLEAN_FINDINGS: ${{ needs.lint-dotnet-clean.outputs.findings }}
       BADFORMAT_FINDINGS: ${{ needs.lint-dotnet-badformat.outputs.findings }}
       VULN_FINDINGS: ${{ needs.lint-dotnet-vuln.outputs.findings }}
+      BELOW_HIGH_FINDINGS: ${{ needs.lint-dotnet-below-high.outputs.findings }}
     steps:
-      - name: Clean project reports no finding, format and advisory fixtures report one
+      - name: Clean and low or moderate projects report no finding, format and high advisory fixtures report one
         run: |
           test "$CLEAN" = success
           test "$BADFORMAT" = success
           test "$VULN" = success
+          test "$BELOW_HIGH" = success
           test "$CLEAN_FINDINGS" = false
           test "$BADFORMAT_FINDINGS" = true
           test "$VULN_FINDINGS" = true
+          test "$BELOW_HIGH_FINDINGS" = false

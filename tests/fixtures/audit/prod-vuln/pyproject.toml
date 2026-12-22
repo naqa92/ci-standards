@@ -2,7 +2,7 @@
 name = "fixture-audit-prod-vuln"
 version = "0.1.0"
 requires-python = ">=3.12"
-dependencies = ["jinja2==3.1.4"]
+dependencies = ["jinja2==3.1.4", "urllib3==2.7.0"]
 
 [dependency-groups]
 dev = ["ruff==0.8.6"]
