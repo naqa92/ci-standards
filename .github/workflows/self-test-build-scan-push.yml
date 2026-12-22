@@ -85,9 +85,12 @@ jobs:
           RESULT: ${{ needs.image.result }}
           FINDINGS: ${{ needs.image.outputs.findings }}
           VERDICTS: ${{ steps.jobs.outputs.verdicts }}
+          ARTIFACT: ${{ needs.image.outputs.artifact }}
+          IMAGE_ID: ${{ needs.image.outputs.image-id }}
         run: |
           test "$RESULT" = success
           [[ "$FINDINGS" == true || "$FINDINGS" == false ]]
+          test -z "$ARTIFACT$IMAGE_ID"
           jq -e '. == [
             {name: "build-scan-push-clean / build-scan", findings: ["skipped"]},
             {name: "build-scan-push-high-cve / build-scan", findings: ["success"]}

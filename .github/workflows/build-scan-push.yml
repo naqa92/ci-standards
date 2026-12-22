@@ -43,6 +43,12 @@ on:
       findings:
         description: "'true' when the scan found a fixed HIGH or CRITICAL vulnerability, else 'false'"
         value: ${{ jobs.build-scan.outputs.findings }}
+      artifact:
+        description: Name of the run artifact holding the scanned image as image.tar, empty when nothing is transferred
+        value: ${{ jobs.build-scan.outputs.artifact }}
+      image-id:
+        description: Docker image ID of the scanned image, empty when nothing is transferred
+        value: ${{ jobs.build-scan.outputs.imageid }}
 
 permissions: {}
 
