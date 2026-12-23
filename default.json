@@ -25,11 +25,10 @@
       "prBodyNotes": ["Mettre à jour `with.checksum` de `go-task/setup-task` : SHA256 de l'archive de la plateforme du runner (ligne de `task_checksums.txt` de la release), faute de quoi le job échoue."]
     },
     {
-      "description": "ci-standards : PR à part, sans délai, sans automerge",
+      "description": "ci-standards : PR à part au créneau hebdomadaire, sans délai, sans automerge",
       "matchPackageNames": ["naqa92/ci-standards"],
       "groupName": "ci-standards",
       "minimumReleaseAge": null,
-      "schedule": ["at any time"],
       "automerge": false
     }
   ]

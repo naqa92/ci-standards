@@ -690,7 +690,7 @@ Dans `renovate.json`, utiliser `{"extends":["github>naqa92/ci-standards"]}`. Les
 
 Il fixe : `config:recommended`, les commits sémantiques, le groupe `group:allNonMajor`, l'épinglage des actions par SHA avec la version en commentaire `# vX.Y.Z`, des PR le lundi de 0 h à 5 h (`Europe/Paris`), un suivi de la version de Task (`with.version` de `go-task/setup-task`, par un `customManagers` sur `go-task/task`) avec une note de PR qui rappelle de mettre à jour `with.checksum` (règle `prBodyNotes`, PR à part « task » pour que l'ancien checksum ne bloque pas la PR groupée), un délai de 3 jours pour les patchs et les digests (épinglages d'actions) et de 7 jours pour les minors et majeures.
 
-Les mises à jour de `naqa92/ci-standards` ont leur propre PR sans délai, sans créneau et sans fusion automatique.
+Les mises à jour de `naqa92/ci-standards` ont leur propre PR au même créneau hebdomadaire, sans délai et sans fusion automatique. Pour un correctif urgent, cocher sa case dans le Dependency Dashboard du dépôt : Renovate ouvre la PR hors créneau.
 
 Le fichier `renovate.json` de la source suit les versions de jactionlint, Gitleaks, uv et Terraform téléchargées par les workflows ou leurs actions composites. Mettre à jour leurs sommes SHA-256 dans les PR proposées par Renovate.
 

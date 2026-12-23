@@ -15,10 +15,10 @@ check "schedule, fuseau ou updateNotScheduled différents de '* 0-5 * * 1', Euro
   '.schedule == ["* 0-5 * * 1"] and .timezone == "Europe/Paris" and .updateNotScheduled == false'
 check "les délais ne portent pas exactement patch+digest à 3 jours puis minor+major à 7 jours" \
   '[.packageRules[] | select(.minimumReleaseAge != null) | [.matchUpdateTypes, .minimumReleaseAge]] == [[["patch", "digest"], "3 days"], [["minor", "major"], "7 days"]]'
-check "la règle ci-standards n'est pas exactement : la source publique, groupe ci-standards, sans délai, schedule 'at any time', sans automerge" \
+check "la règle ci-standards n'est pas exactement : la source publique, groupe ci-standards, sans délai, sans schedule propre, sans automerge" \
   '[.packageRules[] | select(.groupName == "ci-standards") | del(.description)]
    == [{"matchPackageNames": ["naqa92/ci-standards"], "groupName": "ci-standards",
-        "minimumReleaseAge": null, "schedule": ["at any time"], "automerge": false}]'
+        "minimumReleaseAge": null, "automerge": false}]'
 
 # Les customManagers regex suivent chacun une version figée dont le checksum ne suit pas : la dépendance de go-task/setup-task est ciblée par son nom.
 check "le customManager regex de go-task/task est absent" \
