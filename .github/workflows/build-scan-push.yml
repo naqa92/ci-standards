@@ -104,10 +104,35 @@ jobs:
         with:
           grype-version: v0.122.1
 
+      # `db check` rend 100 quand une base plus récente existe. Sans identité lisible, `db update` décide seul.
+      - name: Identify the latest vulnerability database
+        id: database
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: |
+          checksum="$("$GRYPE" db check -o json | jq -r '.candidateDB.checksum // empty')" || checksum=""
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
+
+      # Un cache GitHub ne se réécrit pas : la clé suit la base publiée.
+      - name: Restore the vulnerability database
+        id: cache
+        if: steps.database.outputs.checksum != ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grype/db
+          key: grype-db-${{ steps.database.outputs.checksum }}
+
       - name: Update the vulnerability database
         env:
           GRYPE: ${{ steps.grype.outputs.cmd }}
         run: '"$GRYPE" db update'
+
+      - name: Save the vulnerability database
+        if: steps.database.outputs.checksum != '' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grype/db
+          key: grype-db-${{ steps.database.outputs.checksum }}
 
       - name: Scan
         id: scan

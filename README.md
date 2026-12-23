@@ -224,7 +224,7 @@ jobs:
 
 ## build-scan-push
 
-Construit l'image Docker, la scanne avec Grype (vulnérabilités HIGH ou CRITICAL **corrigées** seulement : une vulnérabilité sans correctif ne bloque pas), puis la pousse sur GHCR sous les tags `<version>` et `latest`. Le push n'a lieu que sur un événement `push` sur la branche `main` de l'appelant, après un scan sans finding, avec l'image scannée (jamais reconstruite). Aucune connexion au registre de l'image de base. L'image est poussée sous `ghcr.io/<propriétaire>/<image-name>` en minuscules. Par défaut, `image-name` reprend le nom du dépôt appelant. Si plusieurs plateformes sont demandées, Grype scanne chacune et un seul finding bloque la publication de l'image multi-plateforme.
+Construit l'image Docker, la scanne avec Grype (vulnérabilités HIGH ou CRITICAL **corrigées** seulement : une vulnérabilité sans correctif ne bloque pas), puis la pousse sur GHCR sous les tags `<version>` et `latest`. Le push n'a lieu que sur un événement `push` sur la branche `main` de l'appelant, après un scan sans finding, avec l'image scannée (jamais reconstruite). Aucune connexion au registre de l'image de base. L'image est poussée sous `ghcr.io/<propriétaire>/<image-name>` en minuscules. Par défaut, `image-name` reprend le nom du dépôt appelant. Si plusieurs plateformes sont demandées, Grype scanne chacune et un seul finding bloque la publication de l'image multi-plateforme. La base de vulnérabilités est mise à jour avant chaque scan, qui utilise donc toujours la dernière publiée ; elle est mise en cache entre les runs, et le premier run après chaque nouvelle base est plus long.
 
 | | |
 |---|---|
