@@ -466,6 +466,8 @@ jobs:
 
 Le juge vérifie que les blocs viennent de `naqa92/ci-standards` et portent tous le SHA du workflow exécuté. Le fichier `release.txt`, développé par `export-subst` dans l’archive de l’action, confirme le commit de l’action. Le juge résout le tag auprès du dépôt public avec `git ls-remote`, car une archive téléchargée avant la release peut ignorer ce tag. Le juge vérifie aussi les blocs requis selon les fichiers de l’application, leurs dépendances, les permissions, les secrets nommés, les paramètres GitOps et les règles Renovate conservées depuis la base de la PR.
 
+Un job qui appelle un bloc d'un autre dépôt ne déclare pas de `permissions`. Seule exception : `naqa92/infra-modules/.github/workflows/deploy-cloudflare.yml`, épinglé par SHA complet, avec au plus `contents: read` et `statuses: write`.
+
 Chaque lockfile suivi par git, hors `fixtures/` et `node_modules/`, doit avoir le délai de 3 jours avant une nouvelle version dans la config de son gestionnaire. Renovate l'applique à ses PR ; ce réglage couvre les installations et les mises à jour faites à la main.
 
 | Lockfile | Fichier | Réglage |

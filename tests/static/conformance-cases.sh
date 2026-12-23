@@ -314,6 +314,17 @@ ci_case image-path '.jobs.update-gitops.with."image-path" = ".image.tag"'
 ci_case appel-depot-voisin '.jobs.voisin = {"uses": "naqa92/ci-standards-fork/.github/workflows/version.yml@v1"}'
 ci_case job-local-nom-reserve '.jobs.build = {"runs-on": "ubuntu-latest", "steps": [{"run": "echo construit"}]}'
 ci_case permission-hors-readme '.jobs.secrets-scan.permissions.packages = "write"'
+# Le bloc de déploiement d'infra-modules est le seul bloc hors ci-standards dont l'appelant peut déclarer des permissions, dans la limite des deux siennes.
+deploy_ci() {
+  echo ".jobs.deploy = {\"uses\": \"$1\", \"permissions\": $2}"
+}
+infra_deploy=naqa92/infra-modules/.github/workflows/deploy-cloudflare.yml
+ci_case infra-deploy "$(deploy_ci "$infra_deploy@$sha" '{"contents": "read"}')" 0
+ci_case infra-deploy-staging "$(deploy_ci "$infra_deploy@$sha" '{"contents": "read", "statuses": "write"}')" 0
+ci_case infra-deploy-permission-en-trop "$(deploy_ci "$infra_deploy@$sha" '{"contents": "write"}')"
+ci_case infra-deploy-tag "$(deploy_ci "$infra_deploy@$tag" '{"contents": "read"}')"
+ci_case infra-deploy-autre-compte "$(deploy_ci "example-org/infra-modules/.github/workflows/deploy-cloudflare.yml@$sha" '{"contents": "read"}')"
+ci_case infra-autre-bloc "$(deploy_ci "naqa92/infra-modules/.github/workflows/deploy-container.yml@$sha" '{"contents": "read"}')"
 
 # setup-task : étape `@<sha 40 hex> # vX.Y.Z` (>= v2.2.0) avec `with.version` X.Y.Z et `with.checksum` 64 hex ; sinon refusée (sans checksum l'action n'a rien à vérifier).
 setup='{"uses": "go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e", "with": {"version": "3.55.0", "checksum": "4b9c1e0f7a2d83c65e1f0a9b7d3c2e8f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d"}}'
