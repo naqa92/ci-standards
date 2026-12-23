@@ -112,7 +112,7 @@ yq_true '(.permissions // {}) | tag == "!!map" and (to_entries | map(select(.val
   || err "permissions du workflow : une permission en écriture au niveau du workflow"
 allowed() {
   case "$1" in
-    checks|conformance|deploy-cloudflare|secrets-scan|lint-go|lint-rust|lint-dotnet|lint-node|lint-python|version) echo "contents:read" ;;
+    checks|conformance|secrets-scan|lint-go|lint-rust|lint-dotnet|lint-node|lint-python|version) echo "contents:read" ;;
     build-scan-push|publish-chart) echo "contents:read packages:write" ;;
     release) echo "contents:write" ;;
     *) echo "" ;;

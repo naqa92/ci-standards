@@ -75,7 +75,7 @@ for ex in "${examples[@]}"; do
       [ "$(yq ".jobs.\"$job\".permissions.\"contents\"" "$ex")" = write ] || err "$name : l'exemple n'accorde pas contents: write au job appelant"
     fi
 
-    if [[ "$name" = publish-chart || "$name" = lint-node || "$name" = deploy-cloudflare || "$name" = checks ]]; then
+    if [[ "$name" = publish-chart || "$name" = lint-node || "$name" = checks ]]; then
       for scope in contents packages; do
         if [ "$name" != publish-chart ]; then
           permission=$(yq ".permissions.$scope as \$workflow | [.jobs[] | (.permissions.$scope // \$workflow // \"none\")] | unique | .[]" "$callee")
@@ -103,20 +103,6 @@ for ex in "${examples[@]}"; do
       permission=$(yq ".jobs.\"$job\".permissions.contents // .permissions.contents" "$ex")
       [ "$permission" = read ] || err "$name : l'exemple doit accorder contents: read"
       [ "$(yq ".jobs.\"$job\".secrets // \"\"" "$ex")" = "" ] || err "$name : l'exemple passe des secrets"
-    fi
-
-    if [ "$name" = deploy-cloudflare ]; then
-      for input in worker-name project; do
-        [ -n "$(yq ".jobs.\"$job\".with.\"$input\" // \"\"" "$ex")" ] ||
-          err "$name : input '$input' nécessaire au déploiement absent de l'exemple"
-      done
-      for secret in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
-        reference=$(yq ".jobs.\"$job\".secrets.$secret // \"\"" "$ex")
-        [[ "$reference" =~ ^'${{'[[:space:]]*secrets\.[a-zA-Z_][a-zA-Z0-9_]*[[:space:]]*'}}'$ ]] ||
-          err "$name : référence au secret '$secret' nécessaire au déploiement absente de l'exemple"
-      done
-      [ "$(yq ".jobs.\"$job\".with.\"dry-run\"" "$ex")" != true ] ||
-        err "$name : l'exemple doit permettre le déploiement sur main"
     fi
 
     [ "$(yq ".jobs.\"$job\".secrets" "$ex")" = inherit ] && err "$name : l'exemple passe 'secrets: inherit'"

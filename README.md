@@ -357,44 +357,6 @@ jobs:
         charts/worker
 ```
 
-## deploy-cloudflare
-
-Construit le Worker avec `cf deploy --dry-run` sur les pull requests. Sur un push de `main`, applique les migrations D1 demandées, déploie le Worker avec `cf deploy` et remplace les tags du Worker par `project`, `repo` et `status` sur son identifiant Cloudflare. Le bloc utilise la version de `cf` verrouillée par le projet Worker dans son workspace npm ou pnpm.
-
-| | |
-|---|---|
-| Inputs | `working-directory` (défaut `.`) indique le dossier du Worker. `dry-run` (défaut `false`) force le dry-run sur `main`. `d1-databases` contient les UUID des bases à migrer, un par ligne. `worker-name` et `project` sont requis pour déployer. `status` vaut `active` par défaut. Le tag `repo` reçoit le nom GitHub de l’appelant (`propriétaire/dépôt`). |
-| Secrets | `CLOUDFLARE_API_TOKEN` et `CLOUDFLARE_ACCOUNT_ID` sont requis pour déployer. Le jeton doit permettre de déployer et lire le Worker, de modifier ses tags et, si demandé, d’appliquer les migrations D1. |
-| Permissions | `contents: read` sur le job d’appel. |
-
-Exemple (remplacer le SHA et la version par ceux de la dernière release, puis renseigner les identifiants de l’application).
-
-```yaml
-name: ci
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-
-permissions: {}
-
-jobs:
-  deploy-cloudflare:
-    permissions:
-      contents: read
-    uses: naqa92/ci-standards/.github/workflows/deploy-cloudflare.yml@be393d3d799f2022899e59a497eba9da3a304ada # v1.0.1
-    with:
-      working-directory: worker
-      worker-name: my-worker
-      project: my-project
-      d1-databases: |
-        11111111-1111-4111-8111-111111111111
-    secrets:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-```
-
 ## release
 
 Crée le tag `v<version>` sur le SHA construit et la release GitHub avec notes générées (`gh release create`). Le job ne tourne que sur un événement `push` sur la branche `main` de l'appelant ; il ne crée aucun commit et ne pousse rien.
@@ -704,7 +666,7 @@ Renovate lit `default.json` sur la branche par défaut. Valider le preset résol
 
 ## Développement
 
-`devbox run -- scripts/lint.sh` lance jactionlint (`--profile correctness`), zizmor et le validateur Renovate (`default.json`, `renovate.json`) sur le repo ; la CI de PR (`lint.yml`) lance le même point d'entrée, puis les tests `tests/static/*.sh` et `tests/renovate/preset-resolved.sh`. `devbox run -- bash scripts/static-tests.sh` lance les tests `tests/static/*.sh` en local ; `.test-suite.json` déclare ces mêmes scripts (sauf `lib.sh`) et `tests/terraform/*.sh` comme tests des mutants, lancés chacun par `devbox run -- bash`. Les autres tests qui demandent Docker ou le réseau (`tests/build-scan-push/`, `tests/checks/`, `tests/deploy-cloudflare/`, `tests/lint-node/`, `tests/lint-python/`, `tests/renovate/`, `tests/terraform/`) se lancent en local. Le self-test, un workflow par bloc (`self-test-<bloc>.yml`), appelle son reusable workflow par `uses: $/.github/workflows/<nom>.yml` sur des fixtures. Sur une PR du dépôt officiel, le self-test de `argocd-diff-preview` publie puis met à jour un commentaire de diff synthétique. Un self-test ne se déclenche (PR, push de `main`) que si son bloc, ses fixtures, son propre fichier ou un fichier que le bloc lit changent (filtre `paths`, contrôlé par `tests/static/self-test-paths.sh`), et un nouveau push de PR annule le run en cours (`concurrency`). Un fichier lu par un bloc hors de ses dossiers s'ajoute à ses `paths` ; la branche `fixtures/secrets-leak` se construit avec `tests/fixtures/secrets/build-leak-branch.sh`.
+`devbox run -- scripts/lint.sh` lance jactionlint (`--profile correctness`), zizmor et le validateur Renovate (`default.json`, `renovate.json`) sur le repo ; la CI de PR (`lint.yml`) lance le même point d'entrée, puis les tests `tests/static/*.sh` et `tests/renovate/preset-resolved.sh`. `devbox run -- bash scripts/static-tests.sh` lance les tests `tests/static/*.sh` en local ; `.test-suite.json` déclare ces mêmes scripts (sauf `lib.sh`) et `tests/terraform/*.sh` comme tests des mutants, lancés chacun par `devbox run -- bash`. Les autres tests qui demandent Docker ou le réseau (`tests/build-scan-push/`, `tests/checks/`, `tests/lint-node/`, `tests/lint-python/`, `tests/renovate/`, `tests/terraform/`) se lancent en local. Le self-test, un workflow par bloc (`self-test-<bloc>.yml`), appelle son reusable workflow par `uses: $/.github/workflows/<nom>.yml` sur des fixtures. Sur une PR du dépôt officiel, le self-test de `argocd-diff-preview` publie puis met à jour un commentaire de diff synthétique. Un self-test ne se déclenche (PR, push de `main`) que si son bloc, ses fixtures, son propre fichier ou un fichier que le bloc lit changent (filtre `paths`, contrôlé par `tests/static/self-test-paths.sh`), et un nouveau push de PR annule le run en cours (`concurrency`). Un fichier lu par un bloc hors de ses dossiers s'ajoute à ses `paths` ; la branche `fixtures/secrets-leak` se construit avec `tests/fixtures/secrets/build-leak-branch.sh`.
 
 Les jobs de maintenance et les dérogations de test de `checks` et `conformance` sont réservés à `naqa92/ci-standards`.
 

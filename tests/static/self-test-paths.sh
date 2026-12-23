@@ -95,16 +95,6 @@ for f in "${selftest_files[@]}"; do
       if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test Node"; fi
     done
   fi
-  if [ "$name" = self-test-deploy-cloudflare ]; then
-    needed+=(.github/workflows/deploy-cloudflare.yml tests/fixtures/cloudflare/worker/*)
-    cloudflare_replay=$(yq '[.jobs[].steps[].run // "" | select(test("tests/deploy-cloudflare/parity"))] | length > 0' "$f")
-    if [ "$cloudflare_replay" = true ]; then
-      needed+=(devbox.json devbox.lock tests/static/lib.sh tests/deploy-cloudflare/replay.mjs)
-    fi
-    for unrelated in README.md tests/fixtures/lint/clean/app.py .github/workflows/lint-node.yml; do
-      if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test Cloudflare"; fi
-    done
-  fi
   for script in $(yq '.jobs[].steps[].run // ""' "$f" | grep -oE 'tests/[A-Za-z0-9_./-]+\.sh' || true); do needed+=("$script"); done
 
   if [ "$name" = self-test-checks ]; then
@@ -112,7 +102,7 @@ for f in "${selftest_files[@]}"; do
     for path in $(yq '.jobs[].with // {} | to_entries | .[].value' "$f" | grep '^tests/fixtures/' || true); do
       while IFS= read -r fixture; do needed+=("$fixture"); done < <(git ls-files -- "$path")
     done
-    for unrelated in README.md .github/workflows/deploy-cloudflare.yml tests/fixtures/chart/api/Chart.yaml; do
+    for unrelated in README.md .github/workflows/publish-chart.yml tests/fixtures/chart/api/Chart.yaml; do
       if covered "$unrelated"; then err "$f : un changement de '$unrelated' déclenche le self-test checks"; fi
     done
   fi
