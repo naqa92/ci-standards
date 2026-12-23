@@ -60,6 +60,22 @@ action pr-regle-perdue main
 expect 1 "PR qui perd une règle propre de sa base"
 grep -q "règle propre au repo perdue" <<<"$out" || err "PR qui perd une règle propre : le refus ne nomme pas la règle perdue ($(head -c 300 <<<"$out" | tr '\n' ' '))"
 
+# App dans un sous-dossier : le renovate.json de la racine du dépôt porte une règle propre que l'app n'a pas à reprendre.
+repo app-en-sous-dossier naqa92
+mkdir "$work/app-en-sous-dossier/app"
+cp -r "$work/app-en-sous-dossier/.github" "$work/app-en-sous-dossier/app/"
+cp "$conforme/renovate.json" "$work/app-en-sous-dossier/app/renovate.json"
+jq '.packageRules += [{"description": "règle de la racine", "matchPackageNames": ["racine"], "enabled": false}]' "$conforme/renovate.json" >"$work/app-en-sous-dossier/renovate.json"
+git -C "$work/app-en-sous-dossier" add -A
+git -C "$work/app-en-sous-dossier" -c user.name=t -c user.email=t@example.com commit -q -m "app en sous-dossier"
+git -C "$work/app-en-sous-dossier" update-ref refs/remotes/origin/main main
+action app-en-sous-dossier/app main
+expect 0 "PR dont l'app est en sous-dossier, règle propre à la racine seulement"
+pr app-en-sous-dossier/app
+action app-en-sous-dossier/app main
+expect 1 "PR qui perd une règle propre de l'app en sous-dossier"
+grep -q "règle propre au repo perdue" <<<"$out" || err "app en sous-dossier : le refus ne nomme pas la règle perdue ($(head -c 300 <<<"$out" | tr '\n' ' '))"
+
 action pr-regle-perdue ""
 expect 0 "push (sans base) : aucune comparaison"
 

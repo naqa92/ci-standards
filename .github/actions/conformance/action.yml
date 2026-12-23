@@ -39,11 +39,11 @@ runs:
         if [ "$CHECK_RELEASE" = true ]; then
           bash "$ACTION_PATH/check-release.sh" "$ACTION_PATH/release.txt" "${BASH_REMATCH[3]}" "${BASH_REMATCH[2]}" || rc=1
         fi
-        # Règles propres à conserver : celles du renovate.json de la base de la PR, lu sans réseau sur `origin/<base>`.
+        # Règles propres à conserver : celles du renovate.json de l'app à la base de la PR, lu sans réseau sur `origin/<base>`.
         args=()
         if [ -n "${GITHUB_BASE_REF:-}" ]; then
           base=$(mktemp)
-          if git -C "$APP" show "origin/$GITHUB_BASE_REF:renovate.json" >"$base" 2>/dev/null; then args+=(--input "$base"); fi
+          if git -C "$APP" show "origin/$GITHUB_BASE_REF:./renovate.json" >"$base" 2>/dev/null; then args+=(--input "$base"); fi
         fi
         bash "$ACTION_PATH/check-renovate-output.sh" "$APP" "${args[@]}" || rc=1
         bash "$ACTION_PATH/check-age-gate.sh" "$APP" || rc=1
