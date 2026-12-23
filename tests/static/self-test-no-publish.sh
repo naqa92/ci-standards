@@ -10,7 +10,6 @@ not_callable=(release update-gitops)
 target=${1:-}
 chart_test=.github/workflows/self-test-publish-chart.yml
 node_test=.github/workflows/self-test-lint-node.yml
-cloudflare_test=.github/workflows/self-test-deploy-cloudflare.yml
 checks_test=.github/workflows/self-test-checks.yml
 if [ -n "$target" ]; then
   selftest_files=(".github/workflows/self-test-$target.yml")
@@ -111,22 +110,6 @@ if [[ -f "$terraform_test" && ( -z "$target" || "$target" = terraform-check ) ]]
     err "$terraform_test : permission en écriture"
 fi
 [ "$target" != terraform-check ] || exit "$fail"
-
-if [[ -f "$cloudflare_test" && ( -z "$target" || "$target" = deploy-cloudflare ) ]]; then
-  calls=$(yq -o=json -I=0 '
-    [.jobs[] | select(.uses == "$/.github/workflows/deploy-cloudflare.yml")]
-  ' "$cloudflare_test")
-  jq -e 'any(.[]; .with."working-directory" == "tests/fixtures/cloudflare/worker")' <<<"$calls" >/dev/null ||
-    err "$cloudflare_test : aucun appel de deploy-cloudflare sur le Worker fixture"
-  jq -e 'all(.[]; .with."dry-run" == true and .secrets == null and ."continue-on-error" != true)' <<<"$calls" >/dev/null ||
-    err "$cloudflare_test : chaque appel doit faire un dry-run bloquant sans secret"
-  for condition in $(jq -r '.[] | select(.with."working-directory" == "tests/fixtures/cloudflare/worker") | (.if // "") | @base64' <<<"$calls"); do
-    condition=$(base64 -d <<<"$condition" | norm_if)
-    [[ -z "$condition" || "$condition" == "github.repository == 'naqa92/ci-standards'" ]] ||
-      err "$cloudflare_test : le dry-run doit être exercé sur pull_request et push de main"
-  done
-fi
-[ "$target" != deploy-cloudflare ] || exit "$fail"
 
 if [[ "$target" != lint-node && -f "$chart_test" ]]; then
   calls=$(yq -o=json -I=0 '

@@ -31,6 +31,8 @@ yq_true '[.. | select(anchor != "" or kind == "alias" or tag == "!!merge")] | le
 # Appels centraux : chaque `uses` de niveau job ou d'étape vers ci-standards est `<propriétaire>/ci-standards/.github/workflows/<nom>.yml@<sha> # <tag>`.
 call_re='^([A-Za-z0-9_-]+)/ci-standards/\.github/workflows/([a-z-]+)\.yml@([^[:space:]]+)$'
 central_re='^[A-Za-z0-9_-]+/ci-standards/\.github/workflows/'
+# Seul bloc hors ci-standards dont l'appelant peut déclarer des permissions ; sans SHA complet, il reste un bloc inconnu.
+infra_re="^$want_owner/infra-modules/\.github/workflows/deploy-cloudflare\.yml@[0-9a-f]{40}\$"
 uses_all=$(yq -r '.jobs | to_entries | .[] | .key as $k | ((.value | select(tag == "!!map") | .uses | select(. != null) | [$k, "job", tag, ., line_comment] | @tsv), ((.value.steps // [])[] | .uses | select(. != null) | [$k, "step", tag, ., line_comment] | @tsv))' "$f") \
   || die "yq a échoué : lecture des uses de $f"
 called=" "
@@ -58,6 +60,8 @@ while IFS=$'\t' read -r job kind utag value comment; do
     if [ "$name" = update-gitops ]; then gitops_jobs+=("$job"); fi
   elif [[ "$value" =~ $central_re || "$value" == *ci-standards* ]]; then
     err "job $job : appel illisible ou non conforme : $value"
+  elif [[ "$value" =~ $infra_re ]]; then
+    jobname[$job]=infra-modules/deploy-cloudflare
   else
     jobname[$job]=autre
   fi
@@ -112,9 +116,10 @@ yq_true '(.permissions // {}) | tag == "!!map" and (to_entries | map(select(.val
   || err "permissions du workflow : une permission en écriture au niveau du workflow"
 allowed() {
   case "$1" in
-    checks|conformance|deploy-cloudflare|secrets-scan|lint-go|lint-rust|lint-dotnet|lint-node|lint-python|version) echo "contents:read" ;;
+    checks|conformance|secrets-scan|lint-go|lint-rust|lint-dotnet|lint-node|lint-python|version) echo "contents:read" ;;
     build-scan-push|publish-chart) echo "contents:read packages:write" ;;
     release) echo "contents:write" ;;
+    infra-modules/deploy-cloudflare) echo "contents:read statuses:write" ;;
     *) echo "" ;;
   esac
 }
