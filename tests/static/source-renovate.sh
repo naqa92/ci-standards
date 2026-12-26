@@ -37,6 +37,6 @@ check "seuls les paquets vulnérables des tests NuGetAudit doivent rester figés
      "enabled": false
    }]'
 check "le preset partagé suit encore un outil propre aux workflows de ci-standards" \
-  '[$p[0].customManagers[] | .depNameTemplate] == ["go-task/task"] and ([$p[0].packageRules[] | select(.groupName == "outils-ci")] | length == 0)'
+  '[$p[0].customManagers[] | .depNameTemplate] == ["go-task/task", "naqa92/ci-standards"] and ([$p[0].packageRules[] | select(.groupName == "outils-ci")] | length == 0)'
 
 exit "$fail"

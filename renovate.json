@@ -56,10 +56,12 @@
       "description": "terraform : version figée dans l'étape d'installation",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^\\.github/actions/terraform-check/action\\.ya?ml$/"
+        "/^\\.github/actions/terraform-check/action\\.ya?ml$/",
+        "/^nix/terraform/flake\\.nix$/"
       ],
       "matchStrings": [
-        "TERRAFORM_VERSION:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"
+        "TERRAFORM_VERSION:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?",
+        "TERRAFORM_VERSION = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
       ],
       "depNameTemplate": "hashicorp/terraform",
       "datasourceTemplate": "github-releases",
@@ -108,7 +110,7 @@
       ],
       "groupName": "outils-ci",
       "prBodyNotes": [
-        "Mettre à jour la variable `*_SHA256` voisine de `*_VERSION` dans le workflow ou l'action composite : SHA256 de l'archive linux de la release, faute de quoi `sha256sum -c` échoue. Pour Terraform, `TERRAFORM_SHA256` est celui de `terraform_<version>_linux_amd64.zip` (fichier `terraform_<version>_SHA256SUMS` de la release)."
+        "Mettre à jour la variable `*_SHA256` voisine de `*_VERSION` dans le workflow ou l'action composite : SHA256 de l'archive linux de la release, faute de quoi `sha256sum -c` échoue. Pour Terraform, `TERRAFORM_SHA256` est celui de `terraform_<version>_linux_amd64.zip` (fichier `terraform_<version>_SHA256SUMS` de la release), à reporter aussi dans `nix/terraform/flake.nix`."
       ]
     }
   ]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Juges de l'action `.github/actions/conformance` (check-private-output.sh, check-renovate-output.sh, check-age-gate.sh) rejoués sur la fixture conforme (rc 0) et sur
+# Juges de l'action `.github/actions/conformance` (check-private-output.sh, check-renovate-output.sh, check-age-gate.sh, check-nix-cache.sh) rejoués sur la fixture conforme (rc 0) et sur
 # une déviante par écart, bâtie ici depuis la conforme : chacune est refusée (rc 1) et la conforme reste intacte.
 # À exécuter depuis la racine du repo : devbox run -- bash tests/static/conformance-cases.sh
 set -euo pipefail
@@ -7,10 +7,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 conforme="$PWD/tests/fixtures/conformance/conforme"
 private="$PWD/.github/actions/conformance/check-private-output.sh" renovate="$PWD/.github/actions/conformance/check-renovate-output.sh"
-gate="$PWD/.github/actions/conformance/check-age-gate.sh"
+gate="$PWD/.github/actions/conformance/check-age-gate.sh" nix="$PWD/.github/actions/conformance/check-nix-cache.sh"
 tag=v1.0.0 sha=1234567890abcdef1234567890abcdef12345678
 release="$PWD/.github/actions/conformance/check-release.sh"
-for j in "$private" "$renovate" "$gate"; do [ -f "$j" ] || err "$j absent"; done
+for j in "$private" "$renovate" "$gate" "$nix"; do [ -f "$j" ] || err "$j absent"; done
 command -v jactionlint >/dev/null || err "jactionlint absent du PATH (devbox run -- bash tests/static/conformance-cases.sh)"
 [ "$fail" = 0 ] || exit 1
 work=$(mktemp -d)
@@ -402,6 +402,46 @@ out=$(bash "$gate" "$work/delai-message" 2>&1) || true
 mkdir "$work/hors-git"
 verdict 1 "delai-hors-git" env GIT_CEILING_DIRECTORIES="$work" bash "$gate" "$work/hors-git"
 verdict 2 "delai-usage-sans-argument" bash "$gate"
+
+# Outils Devbox déjà compilés : nix_case <attendu 0|1> <cas> <devbox.lock> <sortie attendue>, avec un curl double où seuls les chemins « absent »
+# (404) et « panne » (503) manquent au cache.
+mkdir "$work/bin-curl"
+cat >"$work/bin-curl/curl" <<'SH'
+#!/usr/bin/env bash
+case "${*: -1}" in
+  https://cache.nixos.org/absent.narinfo) printf 404 ;;
+  https://cache.nixos.org/panne.narinfo) printf 503 ;;
+  https://cache.nixos.org/present.narinfo) printf 200 ;;
+  *) echo "appel inattendu : $*" >&2; exit 2 ;;
+esac
+SH
+chmod +x "$work/bin-curl/curl"
+nix_lock() { # <paquet> <hash de la sortie par défaut> [<hash d'une autre sortie>]
+  jq -n --arg n "$1" --arg h "$2" --arg o "${3:-present}" '{lockfile_version: "1", packages: {($n): {systems: {
+    "aarch64-darwin": {outputs: [{name: "out", path: "/nix/store/absent-x", default: true}]},
+    "x86_64-linux": {outputs: [{name: "out", path: "/nix/store/\($h)-x", default: true}, {name: "doc", path: "/nix/store/\($o)-x-doc"}]}}}}}'
+}
+nix_case() {
+  local want=$1 name=nix-$2 lock=$3 content=$4 expected=$5 rc=0 out
+  app "$name"
+  mkdir -p "$(dirname "$work/$name/$lock")"
+  printf '%s\n' "$content" >"$work/$name/$lock"
+  out=$(PATH="$work/bin-curl:$PATH" bash "$nix" "$work/$name" 2>&1) || rc=$?
+  [ "$rc" -eq "$want" ] && [ "$out" = "$expected" ] || err "$name : code $rc au lieu de $want ($out)"
+}
+verdict 0 "nix-sans-lockfile" bash "$nix" "$work/conforme"
+nix_case 0 en-cache devbox.lock "$(nix_lock jq@latest present)" ''
+nix_case 0 sortie-non-installee devbox.lock "$(nix_lock jq@latest present absent)" ''
+nix_case 0 flake-et-runx devbox.lock '{"packages": {"github:a/b#c": {"resolved": "github:a/b"}, "runx:a/b@v1": {"systems": {}}}}' ''
+nix_case 0 fixture-ignoree tests/fixtures/a/devbox.lock "$(nix_lock terraform@1.17.3 absent)" ''
+nix_case 1 compile devbox.lock "$(nix_lock terraform@1.17.3 absent)" \
+  'FAIL: devbox.lock : terraform@1.17.3 n'"'"'est pas fourni compilé par cache.nixos.org, chaque CI sans cache le compilerait'
+nix_case 1 compile-sous-dossier infra/devbox.lock "$(nix_lock terraform@1.17.3 absent)" \
+  'FAIL: infra/devbox.lock : terraform@1.17.3 n'"'"'est pas fourni compilé par cache.nixos.org, chaque CI sans cache le compilerait'
+nix_case 1 cache-en-panne devbox.lock "$(nix_lock jq@latest panne)" \
+  'FAIL: devbox.lock : cache.nixos.org répond 503 pour jq@latest, contrôle impossible'
+verdict 1 "nix-lock-illisible" bash -c 'echo "{" >"$1/devbox.lock"; bash "$2" "$1"' _ "$work/nix-en-cache" "$nix"
+verdict 2 "nix-usage-sans-argument" bash "$nix"
 verdict 2 "usage-sans-argument" bash "$private"
 verdict 2 "usage-option-inconnue" bash "$renovate" "$work/conforme" --inconnue
 # bin_sans <outil> : PATH réduit aux commandes des juges, sans <outil>.

@@ -13,6 +13,15 @@
       "depNameTemplate": "go-task/task",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.*)$"
+    },
+    {
+      "description": "Flake de ci-standards appelé par un devbox.json au tag de release",
+      "customType": "regex",
+      "managerFilePatterns": ["/(^|/)devbox\\.json$/"],
+      "matchStrings": ["\"github:naqa92/ci-standards/(?<currentValue>v\\d+\\.\\d+\\.\\d+)\\?dir="],
+      "depNameTemplate": "naqa92/ci-standards",
+      "packageNameTemplate": "naqa92/ci-standards",
+      "datasourceTemplate": "github-releases"
     }
   ],
   "packageRules": [
@@ -29,7 +38,8 @@
       "matchPackageNames": ["naqa92/ci-standards"],
       "groupName": "ci-standards",
       "minimumReleaseAge": null,
-      "automerge": false
+      "automerge": false,
+      "prBodyNotes": ["Si `devbox.json` change : lancer `devbox install` et commiter `devbox.lock` dans cette PR."]
     }
   ]
 }

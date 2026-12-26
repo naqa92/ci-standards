@@ -49,7 +49,7 @@ check "aucune règle ne groupe tous les patchs et mineurs en une PR (group:allNo
 # Délais : 3 jours pour un patch ou un digest, 7 jours pour un minor ou un majeur, aucun pour ci-standards ; aucune autre règle n'en fixe.
 # Un digest (tag déplacé, produit par helpers:pinGitHubActionDigestsToSemver) passe par le même filtre d'âge (Renovate 44.126.1, lookup/digest.js).
 check "les règles de délai ne sont pas exactement 3 jours (patch, digest), 7 jours (minor, major), aucun (ci-standards)" \
-  '[.packageRules[] | select(has("minimumReleaseAge")) | del(.description, .schedule)]
+  '[.packageRules[] | select(has("minimumReleaseAge")) | del(.description, .schedule, .prBodyNotes)]
    == [{"matchUpdateTypes": ["patch", "digest"], "minimumReleaseAge": "3 days"},
        {"matchUpdateTypes": ["minor", "major"], "minimumReleaseAge": "7 days"},
        {"matchPackageNames": ["naqa92/ci-standards"], "groupName": "ci-standards", "minimumReleaseAge": null, "automerge": false}]'

@@ -479,6 +479,8 @@ Chaque lockfile suivi par git, hors `fixtures/` et `node_modules/`, doit avoir l
 | `uv.lock` | `pyproject.toml`, section `[tool.uv]`, ou `uv.toml` du même dossier | `exclude-newer = "3 days"` |
 | `Cargo.lock` | `.cargo/config.toml` du dossier ou d'un parent, section `[registry]` | `global-min-publish-age = "3 days"` |
 
+Chaque outil d'un `devbox.lock` suivi par git doit être fourni compilé par `cache.nixos.org` pour Linux x86-64 : sinon chaque job sans cache le compile (Terraform : 10 minutes). Le juge interroge le cache pour chaque chemin du lock. Un flake (`github:`, `path:`) ou un paquet `runx:` n'a pas de chemin dans le lock et n'est pas jugé : à l'auteur de vérifier qu'il télécharge un binaire. Correction d'un refus : une autre version de l'outil présente dans le cache, ou un flake qui télécharge le binaire officiel, comme [celui de Terraform](#outils-devbox).
+
 Le juge contrôle chaque appel à `update-gitops`, y compris quand le job est renommé ou qu'un workflow existant est migré. Il attend les deux secrets de la GitHub App, une dépendance à `release`, la clé `.spec.image` et l'image `ghcr.io/<propriétaire>/<repo>` en minuscules d'après `origin`.
 
 Pour Helm, le juge accepte `.image.tag` ou le même chemin sous une clé de sous-chart dans un fichier `values.yaml` ou `values.yml`. Passe dans `image` la référence GHCR sans tag du build, déterminée par le propriétaire et le nom du dépôt ou le paramètre statique `image-name`. Le build, la release et la mise à jour prennent la même version dans `checks`. Avant toute écriture, le workflow compare cette image à `repository`, précédé de `registry` si présent. Il ne change que le tag existant. Une divergence bloque la mise à jour. Pour une ressource `App`, conserve `.spec.image` et l’image complète du dépôt appelant.
@@ -648,15 +650,34 @@ jobs:
       file-regex: '^applications/.*[.]ya?ml$'
 ```
 
+## Outils Devbox
+
+`cache.nixos.org` ne fournit pas Terraform compilé, à cause de sa licence. Le flake `nix/terraform` installe le binaire publié par HashiCorp, somme SHA-256 vérifiée, à la même version que `terraform-check`. Dans `devbox.json`, à la place de `terraform@<version>` (Linux x86-64 seulement) :
+
+```json
+"github:naqa92/ci-standards/<tag ou SHA>?dir=nix/terraform"
+```
+
+Renovate suit la référence quand c'est un tag de release.
+
+Entrées de `jetify-com/devbox-install-action` dans un job :
+
+| Entrée | Valeur | Raison |
+|---|---|---|
+| `devbox-version`, `sha256-checksum` | toujours, la même version que le poste | sans elles, l'action prend la dernière version. La somme n'est vérifiée qu'au téléchargement, pas quand le CLI vient du cache |
+| `enable-cache` | absente | restaurer le store Nix prend autant de temps que télécharger des paquets compilés (46 s contre 40 à 50 s) et occupe plus de 1 Go du quota de cache par lock et par branche |
+| `refresh-cli` | absente, `true` pour un job qui ne doit rien lire du cache | le cache du CLI (8 Mo) évite un téléchargement |
+| `disable-nix-access-token` | `true` pour un job aux permissions d'écriture | sinon le jeton du job est écrit dans `~/.config/nix/nix.conf` ; il ne sert qu'à la limite d'appels à l'API GitHub des flakes |
+
 ## Preset Renovate
 
 Dans `renovate.json`, utiliser `{"extends":["github>naqa92/ci-standards"]}`. Les règles locales qui regroupent les actions doivent exclure `!naqa92/ci-standards`.
 
 Il fixe : `config:recommended`, les commits sémantiques, le groupe `group:allNonMajor`, l'épinglage des actions par SHA avec la version en commentaire `# vX.Y.Z`, des PR le lundi de 0 h à 5 h (`Europe/Paris`), un suivi de la version de Task (`with.version` de `go-task/setup-task`, par un `customManagers` sur `go-task/task`) avec une note de PR qui rappelle de mettre à jour `with.checksum` (règle `prBodyNotes`, PR à part « task » pour que l'ancien checksum ne bloque pas la PR groupée), un délai de 3 jours pour les patchs et les digests (épinglages d'actions) et de 7 jours pour les minors et majeures.
 
-Les mises à jour de `naqa92/ci-standards` ont leur propre PR au même créneau hebdomadaire, sans délai et sans fusion automatique. Pour un correctif urgent, cocher sa case dans le Dependency Dashboard du dépôt : Renovate ouvre la PR hors créneau.
+Les mises à jour de `naqa92/ci-standards` ont leur propre PR au même créneau hebdomadaire, sans délai et sans fusion automatique. Elles couvrent aussi un flake de ci-standards appelé par un `devbox.json` au tag de release. Pour un correctif urgent, cocher sa case dans le Dependency Dashboard du dépôt : Renovate ouvre la PR hors créneau.
 
-Le fichier `renovate.json` de la source suit les versions de jactionlint, Gitleaks, uv et Terraform téléchargées par les workflows ou leurs actions composites. Mettre à jour leurs sommes SHA-256 dans les PR proposées par Renovate.
+Le fichier `renovate.json` de la source suit les versions de jactionlint, Gitleaks, uv et Terraform téléchargées par les workflows ou leurs actions composites. Mettre à jour leurs sommes SHA-256 dans les PR proposées par Renovate, celle de Terraform aussi dans `nix/terraform/flake.nix`.
 
 Dans `gitops-validate.yml`, mettre à jour manuellement les versions dans les URL de téléchargement de kubectl, Helm, kube-linter et kubeconform, ainsi que leurs sommes SHA-256 dans la même PR.
 

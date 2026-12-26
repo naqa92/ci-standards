@@ -29,6 +29,17 @@ tracked() { # <variable> <dépendance du manager> <valeur lue dans l'action>
   err "renovate.json : le customManager $dep ne suit pas $key=$want dans $action (version figée sans suivi)"
 }
 tracked TERRAFORM_VERSION hashicorp/terraform "$(yq '.runs.steps[].env.TERRAFORM_VERSION | select(. != null)' "$action")"
+# Le flake donne au poste et aux CI le même binaire que l'action : même version, même somme, suivi par le même manager.
+flake=nix/terraform/flake.nix
+for key in TERRAFORM_VERSION TERRAFORM_SHA256; do
+  want=$(yq ".runs.steps[].env.$key | select(. != null)" "$action")
+  got=$(sed -nE "s/^ *$key = \"([^\"]+)\";$/\1/p" "$flake")
+  [ -n "$got" ] && [ "$got" = "$want" ] || err "$flake : $key=$got au lieu de $want ($action)"
+done
+jq -e --rawfile flake "$flake" '[.customManagers[] | select(.depNameTemplate == "hashicorp/terraform")
+    | select(any(.managerFilePatterns[]; ltrimstr("/") | rtrimstr("/") | . as $p | "nix/terraform/flake.nix" | test($p)))
+    | .matchStrings[] as $m | $flake | select(test($m))] | length == 1' renovate.json >/dev/null \
+  || err "renovate.json : le customManager hashicorp/terraform ne suit pas $flake"
 tracked UV_VERSION astral-sh/uv "$(yq '.runs.steps[].env.UV_VERSION | select(. != null)' "$action")"
 
 # Le manager uv existant couvre aussi lint-python ; setup-uv lit la version et le SHA-256 depuis l'env.
