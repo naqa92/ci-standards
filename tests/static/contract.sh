@@ -66,7 +66,7 @@ for f in .github/workflows/*.yml; do
   done
 done
 
-if grep -rnE 'secrets:[[:space:]]*inherit' .github README.md 2>/dev/null; then
+if grep -rnE 'secrets:[[:space:]]*inherit' .github README.md docs 2>/dev/null; then
   err "'secrets: inherit' présent (voir lignes ci-dessus)"
 fi
 

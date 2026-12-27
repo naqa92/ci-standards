@@ -1,0 +1,77 @@
+site_name: ci-standards
+site_description: Workflows GitHub Actions réutilisables et preset Renovate
+site_url: https://naqa92.github.io/ci-standards/
+repo_url: https://github.com/naqa92/ci-standards
+repo_name: ci-standards
+edit_uri: edit/main/docs/
+
+nav:
+  - Accueil: index.md
+  - Contrôles:
+      - checks: checks.md
+      - secrets-scan: secrets-scan.md
+      - lint-python: lint-python.md
+      - lint-node: lint-node.md
+      - lint-go: lint-go.md
+      - lint-rust: lint-rust.md
+      - lint-dotnet: lint-dotnet.md
+      - conformance: conformance.md
+  - Publication:
+      - version: version.md
+      - build-scan-push: build-scan-push.md
+      - publish-chart: publish-chart.md
+      - release: release.md
+      - update-gitops: update-gitops.md
+  - Infrastructure:
+      - terraform-check: terraform-check.md
+      - gitops-validate: gitops-validate.md
+      - argocd-diff-preview: argocd-diff-preview.md
+  - Outils Devbox: outils-devbox.md
+  - Preset Renovate: preset-renovate.md
+  - Développement: developpement.md
+
+validation:
+  links:
+    anchors: warn
+
+theme:
+  name: material
+  language: fr
+  features:
+    - content.code.copy
+    - navigation.footer
+    - navigation.tracking
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: white
+      accent: blue
+      toggle:
+        icon: material/brightness-7
+        name: Mode sombre
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: grey
+      accent: blue
+      toggle:
+        icon: material/brightness-4
+        name: Mode clair
+
+plugins:
+  - search
+
+markdown_extensions:
+  - tables
+  - pymdownx.highlight:
+      anchor_linenums: false
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      check_paths: true
+  - pymdownx.superfences
+  - toc:
+      toc_depth: 3
+      permalink: "#"

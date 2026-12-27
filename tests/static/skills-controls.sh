@@ -144,7 +144,7 @@ yq -i 'del(.jobs.test) | .jobs."build-scan-push".needs -= ["test"]' "$(ci "$work
 expect pass "private : app sans test, aucun job test exigé (check-task-conformance.sh juge les tests)" "${P[@]}" "$work/p-notests" $tag "$sha"
 private_right "$work/p-wperm" account full
 yq -i '.jobs.lint-python.permissions.contents = "write"' "$(ci "$work/p-wperm")"
-expect fail "private : permission d'un job au-delà du README" "${P[@]}" "$work/p-wperm" $tag "$sha"
+expect fail "private : permission d'un job au-delà de la documentation" "${P[@]}" "$work/p-wperm" $tag "$sha"
 private_right "$work/p-inline" account existing
 yq -i '.jobs.build = {"runs-on": "ubuntu-latest", "steps": [{"uses": "docker/build-push-action@v7"}]}' "$(ci "$work/p-inline")"
 expect fail "private : job de build local gardé à côté du bloc central" "${P[@]}" "$work/p-inline" $tag "$sha" --existing

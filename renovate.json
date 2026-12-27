@@ -44,7 +44,8 @@
       "description": "uv : version figée dans l'étape d'installation",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^\\.github/actions/(gitops-checkov-install|lint-python|terraform-check)/action\\.ya?ml$/"
+        "/^\\.github/actions/(gitops-checkov-install|lint-python|terraform-check)/action\\.ya?ml$/",
+        "/^\\.github/workflows/publish-docs\\.ya?ml$/"
       ],
       "matchStrings": [
         "UV_VERSION:[ \\t]*[\"']?(?<currentValue>\\d+\\.\\d+\\.\\d+)[\"']?"

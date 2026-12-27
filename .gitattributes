@@ -3,6 +3,7 @@ devbox.lock linguist-generated=true
 tests/fixtures/**/package-lock.json linguist-generated=true
 tests/fixtures/**/pnpm-lock.yaml linguist-generated=true
 tests/fixtures/**/yarn.lock linguist-generated=true
+uv.lock linguist-generated=true
 .github/actions/*/uv.lock linguist-generated=true
 tests/fixtures/**/.terraform.lock.hcl linguist-generated=true
 tests/fixtures/**/Chart.lock linguist-generated=true

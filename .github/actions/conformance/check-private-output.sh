@@ -111,7 +111,7 @@ for name in $required; do
   case "$called" in *" $name "*) ;; *) err "aucun appel du bloc central $name" ;; esac
 done
 
-# Permissions du workflow et des jobs appelants : au plus celles que le README liste pour chaque bloc.
+# Permissions du workflow et des jobs appelants : au plus celles que la documentation liste pour chaque bloc.
 yq_true '(.permissions // {}) | tag == "!!map" and (to_entries | map(select(.value == "write")) | length == 0)' "$f" \
   || err "permissions du workflow : une permission en écriture au niveau du workflow"
 allowed() {
@@ -135,7 +135,7 @@ while IFS=$'\t' read -r job ptag plist; do
   esac
   ok=" $(allowed "$name") "
   for perm in $plist; do
-    case "$ok" in *" $perm "*) ;; *) err "job $job ($name) : permission $perm hors de celles du README" ;; esac
+    case "$ok" in *" $perm "*) ;; *) err "job $job ($name) : permission $perm hors de celles de la documentation" ;; esac
   done
 done <<<"$perms"
 

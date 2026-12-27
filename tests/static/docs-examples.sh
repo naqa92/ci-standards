@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Les exemples d'appel du README sont exécutés : chaque bloc ```yaml qui appelle un reusable workflow de
+# Les exemples d'appel de docs/ sont exécutés : chaque bloc ```yaml qui appelle un reusable workflow de
 # naqa92/ci-standards est un workflow complet qui passe actionlint, et ses `with:`/`secrets:` correspondent
-# aux déclarations du reusable workflow appelé. Chaque reusable workflow a au moins un exemple.
-# À exécuter depuis la racine du repo : devbox run -- bash tests/static/readme-examples.sh
+# aux déclarations du reusable workflow appelé. Chaque reusable workflow a sa page docs/<bloc>.md, avec un exemple, liée au README.
+# À exécuter depuis la racine du repo : devbox run -- bash tests/static/docs-examples.sh
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 
-[ -f README.md ] || { echo "FAIL: README.md absent" >&2; exit 1; }
+[ -d docs ] || { echo "FAIL: docs/ absent" >&2; exit 1; }
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -27,17 +27,17 @@ awk -v target="$target" -v dir="$work/.github/workflows" '
     next
   }
   inblock { buf = buf $0 "\n" }
-' README.md
+' docs/*.md
 
 shopt -s nullglob
 examples=("$work"/.github/workflows/example-*.yml)
 if [ "${#examples[@]}" = 0 ]; then
-  if [ -n "$target" ]; then err "README : aucun exemple d'appel pour $target"; exit "$fail"; fi
-  err "aucun exemple d'appel dans README.md"
+  if [ -n "$target" ]; then err "docs/ : aucun exemple d'appel pour $target"; exit "$fail"; fi
+  err "aucun exemple d'appel dans docs/"
 fi
 
 if [ "${#examples[@]}" -gt 0 ]; then
-  (cd "$work" && jactionlint --profile correctness) || err "un exemple du README échoue jactionlint --profile correctness"
+  (cd "$work" && jactionlint --profile correctness) || err "un exemple de docs/ échoue jactionlint --profile correctness"
 fi
 
 covered=""
@@ -117,20 +117,19 @@ done
 
 [ -z "$target" ] || exit "$fail"
 
-[ "$matrix_example" = true ] || err "README : aucun exemple matriciel de build-scan-push"
-
-# Le README a une section par bloc Terraform livré, avec son exemple d'appel (vérifié plus bas).
-grep -qx '## terraform-check' README.md || err "README : section '## terraform-check' absente"
+[ "$matrix_example" = true ] || err "docs/ : aucun exemple matriciel de build-scan-push"
 
 # Surface publique : un exemple d'appel par reusable workflow.
 for name in secrets-scan lint-python version build-scan-push release update-gitops conformance terraform-check; do
-  case "$covered" in *" $name "*) ;; *) err "README : aucun exemple d'appel pour $name" ;; esac
+  case "$covered" in *" $name "*) ;; *) err "docs/ : aucun exemple d'appel pour $name" ;; esac
 done
 
 for f in .github/workflows/*.yml; do
   [ "$(yq "$is_call" "$f")" = true ] || continue
   name=$(basename "$f" .yml)
-  case "$covered" in *" $name "*) ;; *) err "README : aucun exemple d'appel pour $name" ;; esac
+  grep -qF "/.github/workflows/$name.yml@" "docs/$name.md" || err "docs/$name.md : page absente ou sans exemple d'appel de $name"
+  grep -qF "](docs/$name.md)" README.md || err "README : aucun lien vers docs/$name.md"
+  case "$covered" in *" $name "*) ;; *) err "docs/ : aucun exemple d'appel pour $name" ;; esac
 done
 
 exit "$fail"
