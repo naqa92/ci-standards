@@ -178,7 +178,7 @@ scan_case erreur 'linux/amd64,linux/arm64' '' linux/amd64 1 '' linux/amd64
 guard() {
   local expression
   expression=$(sed 's/inputs\.push/"$1" == true/; s/github\.event_name/"$2"/; s/github\.ref/"$3"/;
-    s/steps\.scan\.outcome/"$4"/; s/steps\.scan\.outputs\.findings/"$5"/; s/inputs\.platforms/"$6"/g' <<<"$1")
+    s/steps\.scan\.outcome/"$4"/; s/steps\.scan\.outputs\.findings/"$5"/; s/inputs\.platforms/"$6"/g; s/runner\.environment/"${7:-github-hosted}"/' <<<"$1")
   shift
   bash -c "[[ $expression ]]" guard "$@"
 }
@@ -225,6 +225,14 @@ while IFS= read -r condition; do
   guard "$condition" true push refs/heads/main success '' linux/amd64,linux/arm64 ||
     err "plateformes multiples : le moteur Docker ne sera pas configuré"
 done <<<"$setup_conditions"$'\n'"$push_conditions"
+
+# Un second démon Docker ne démarre pas dans un runner auto-hébergé, qui fournit déjà le sien.
+for job in build-scan push; do
+  condition=$(yq -e ".jobs.\"$job\".steps[] | select((.uses // \"\") | test(\"^docker/setup-docker-action@\")) | .if" "$f")
+  if guard "$condition" true push refs/heads/main success '' linux/amd64,linux/arm64 self-hosted; then
+    err "$job : second démon Docker lancé sur un runner auto-hébergé"
+  fi
+done
 
 candidate() { if [[ -n "$1" ]]; then printf '%s\n' "$1"; else return 1; fi; }
 destination() {

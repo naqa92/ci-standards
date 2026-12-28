@@ -67,7 +67,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - if: inputs.platforms != '' && inputs.platforms != 'linux/amd64'
+      # Un runner auto-hébergé fournit déjà un démon au stockage containerd et ne peut pas en lancer un second.
+      - if: inputs.platforms != '' && inputs.platforms != 'linux/amd64' && runner.environment == 'github-hosted'
         uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
         with:
           daemon-config: '{"features":{"containerd-snapshotter":true}}'
@@ -223,7 +224,8 @@ jobs:
       contents: read
       packages: write
     steps:
-      - if: inputs.platforms != '' && inputs.platforms != 'linux/amd64'
+      # Un runner auto-hébergé fournit déjà un démon au stockage containerd et ne peut pas en lancer un second.
+      - if: inputs.platforms != '' && inputs.platforms != 'linux/amd64' && runner.environment == 'github-hosted'
         uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5.8.0
         with:
           daemon-config: '{"features":{"containerd-snapshotter":true}}'

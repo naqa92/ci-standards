@@ -25,4 +25,6 @@ Chaque bloc tourne sur le runner nommé par la variable `CI_RUNNER` du dépôt a
 runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
 ```
 
+Un runner auto-hébergé qui construit pour plusieurs architectures fournit un démon Docker au stockage d'images containerd (défaut d'une installation neuve de Docker 29) ; sur les runners de GitHub, [build-scan-push](build-scan-push.md) l'active lui-même.
+
 Ne pas poser `CI_RUNNER` sur un dépôt public avec un runner auto-hébergé : une PR venue d'un fork y exécuterait son code.
