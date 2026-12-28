@@ -1152,7 +1152,8 @@
 <p>Chaque bloc tourne sur le runner nommé par la variable <code>CI_RUNNER</code> du dépôt appelant (ou de son organisation), et sur <code>ubuntu-latest</code> ou <code>ubuntu-slim</code> quand elle est absente. Le même aiguillage vaut pour les jobs propres au dépôt :</p>
 <div class="highlight"><pre><span></span><code><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ vars.CI_RUNNER || 'ubuntu-latest' }}</span>
 </code></pre></div>
-<p>Ne pas poser <code>CI_RUNNER</code> sur un dépôt public avec un runner auto-hébergé : une PR venue d'un fork y exécuterait son code. <code>argocd-diff-preview</code> reste toujours sur <code>ubuntu-latest</code>.</p>
+<p>Un runner auto-hébergé qui construit pour plusieurs architectures fournit un démon Docker au stockage d'images containerd (défaut d'une installation neuve de Docker 29) ; sur les runners de GitHub, <a href="build-scan-push/">build-scan-push</a> l'active lui-même.</p>
+<p>Ne pas poser <code>CI_RUNNER</code> sur un dépôt public avec un runner auto-hébergé : une PR venue d'un fork y exécuterait son code.</p>
 
 
 
