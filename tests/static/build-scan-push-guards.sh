@@ -102,9 +102,8 @@ if grep -qE 'docker/build-push-action|docker +(buildx +)?build' <<<"$(yq '.jobs.
 
 # Tags : exactement <version> et latest.
 push_run=$(yq '.jobs.push.steps[] | .run // ""' "$f")
-tags=$(echo "$push_run" | grep -oE 'docker +push +[^ ]+' | sed -E 's/^docker +push +//' | sed -E 's/^.*:([^:]+)$/\1/; s/^"//; s/"$//' | sort | tr '\n' ' ')
+tags=$(echo "$push_run" | grep -oE 'docker +push +[^ ;]+' | sed -E 's/^docker +push +//' | sed -E 's/^.*:([^:]+)$/\1/; s/^"//; s/"$//' | sort -u | tr '\n' ' ')
 [ "$tags" = '$VERSION latest ' ] || [ "$tags" = '${VERSION} latest ' ] || [ "$tags" = '${{ inputs.version }} latest ' ] || err "$f : tags poussés : '$tags' au lieu de exactement <version> et latest"
-case "$(echo "$push_run" | grep -oE 'docker +push' | wc -l | tr -d ' ')" in 2) ;; *) err "$f : le job push doit lancer exactement deux docker push (<version> et latest)" ;; esac
 if grep -q 'VERSION' <<<"$push_run"; then
   [ "$(yq '[.jobs.push.steps[] | .env.VERSION // ""] | map(select(. != "")) | .[0]' "$f")" = '${{ inputs.version }}' ] || err "$f : VERSION du job push ne vient pas de inputs.version"
 fi
@@ -247,5 +246,28 @@ for expression in "$(yq -e "$build_steps | select(.id == \"transfer\") | .env.IM
   [[ "$(destination "$expression" '' repo-app)" = repo-app ]] ||
     err "nom d'image omis : repo-app doit servir de destination"
 done
+
+# L'étape Push rejouée avec un `docker` factice qui refuse ses REFUS premières poussées : un refus se relance une fois, deux font échouer le job.
+push_step=$(yq -e '.jobs.push.steps[] | select(.name == "Push") | .run' "$f")
+cat >"$work/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+[ "$1" = push ] || exit 0
+printf '%s\n' "$2" >>"$PUSHES"
+[ "$(wc -l <"$PUSHES")" -gt "$REFUS" ]
+DOCKER
+printf '#!/bin/sh\n' >"$work/bin/sleep"
+chmod +x "$work/bin/docker" "$work/bin/sleep"
+
+push_case() {
+  local refus=$1 expected_status=$2 expected_pushes=$3 status=0
+  : >"$work/pushes"
+  PATH="$work/bin:$PATH" REFUS="$refus" PUSHES="$work/pushes" GITHUB_REPOSITORY=Acme/app IMAGE_NAME=App VERSION=1.2.3 \
+    bash -e -c "$push_step" || status=$?
+  [[ "$status" = "$expected_status" && "$(cat "$work/pushes")" = "$expected_pushes" ]] ||
+    err "push, $refus refus : code $status, poussées '$(cat "$work/pushes")', attendus $expected_status et '$expected_pushes'"
+}
+push_case 0 0 $'ghcr.io/acme/app:1.2.3\nghcr.io/acme/app:latest'
+push_case 1 0 $'ghcr.io/acme/app:1.2.3\nghcr.io/acme/app:1.2.3\nghcr.io/acme/app:latest'
+push_case 2 1 $'ghcr.io/acme/app:1.2.3\nghcr.io/acme/app:1.2.3'
 
 exit "$fail"

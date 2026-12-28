@@ -264,5 +264,9 @@ jobs:
           IMAGE="${name,,}"
           docker tag build-scan-push:scan "$IMAGE:$VERSION"
           docker tag build-scan-push:scan "$IMAGE:latest"
-          docker push "$IMAGE:$VERSION"
+          # GHCR refuse la première poussée d'une image multi-architecture vers un paquet neuf, puis accepte la même.
+          if ! docker push "$IMAGE:$VERSION"; then
+            sleep 5
+            docker push "$IMAGE:$VERSION"
+          fi
           docker push "$IMAGE:latest"
