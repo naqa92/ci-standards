@@ -34,7 +34,7 @@ private_right() {
   git -C "$d" remote add origin "https://github.com/$o/fixture-skill-private-app.git"
   if [ "$3" = existing ]; then
     test_job='  test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || '\''ubuntu-latest'\'' }}
     steps:
       - uses: actions/checkout@v7
       - run: uv sync --frozen --group dev

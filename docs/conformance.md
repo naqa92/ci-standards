@@ -4,6 +4,8 @@ Le juge vérifie que les blocs viennent de `naqa92/ci-standards` et portent tous
 
 Un job qui appelle un bloc d'un autre dépôt ne déclare pas de `permissions`. Seule exception : `naqa92/infra-modules/.github/workflows/deploy-cloudflare.yml`, épinglé par SHA complet, avec au plus `contents: read` et `statuses: write`.
 
+Un job qui lance `task test` ne fige pas un runner `ubuntu-*` : il porte `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` ([Choisir le runner](index.md#choisir-le-runner)). Un runner macOS et les jobs de déploiement ne sont pas concernés.
+
 Chaque lockfile suivi par git, hors `fixtures/` et `node_modules/`, doit avoir le délai de 3 jours avant une nouvelle version dans la config de son gestionnaire. Renovate l'applique à ses PR ; ce réglage couvre les installations et les mises à jour faites à la main.
 
 | Lockfile | Fichier | Réglage |
