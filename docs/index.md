@@ -16,3 +16,13 @@ Ce site décrit la branche `main`. Pour une version épinglée, lire `docs/` au 
 - **Déploiement GitOps** : [update-gitops](update-gitops.md) après la release.
 - **Dépôt Terraform** : [terraform-check](terraform-check.md).
 - **Dépôt GitOps** : [gitops-validate](gitops-validate.md) et [argocd-diff-preview](argocd-diff-preview.md).
+
+## Choisir le runner
+
+Chaque bloc tourne sur le runner nommé par la variable `CI_RUNNER` du dépôt appelant (ou de son organisation), et sur `ubuntu-latest` ou `ubuntu-slim` quand elle est absente. Le même aiguillage vaut pour les jobs propres au dépôt :
+
+```yaml
+runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+```
+
+Ne pas poser `CI_RUNNER` sur un dépôt public avec un runner auto-hébergé : une PR venue d'un fork y exécuterait son code. `argocd-diff-preview` reste toujours sur `ubuntu-latest`.
