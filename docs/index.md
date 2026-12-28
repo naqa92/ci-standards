@@ -25,4 +25,4 @@ Chaque bloc tourne sur le runner nommé par la variable `CI_RUNNER` du dépôt a
 runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
 ```
 
-Ne pas poser `CI_RUNNER` sur un dépôt public avec un runner auto-hébergé : une PR venue d'un fork y exécuterait son code. `argocd-diff-preview` reste toujours sur `ubuntu-latest`.
+Ne pas poser `CI_RUNNER` sur un dépôt public avec un runner auto-hébergé : une PR venue d'un fork y exécuterait son code.

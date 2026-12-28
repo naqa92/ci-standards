@@ -59,11 +59,8 @@ for f in .github/workflows/*.yml; do
   [ -z "$missing" ] || err "$f : jobs sans bloc permissions : $(echo "$missing" | tr '\n' ' ')"
 
   # Le dépôt appelant choisit son runner par la variable CI_RUNNER ; absente, le job reste chez GitHub.
-  # argocd-diff-preview crée un cluster kind dans le Docker du runner et reste sur une VM.
-  if [ "$name_of" != argocd-diff-preview ]; then
-    fixed=$(yq '.jobs | to_entries | .[] | select(.value."runs-on" | test("^\$\{\{ vars\.CI_RUNNER \|\| .ubuntu-(latest|slim). \}\}$") | not) | .key' "$f")
-    [ -z "$fixed" ] || err "$f : jobs sans runs-on aiguillé par CI_RUNNER : $(echo "$fixed" | tr '\n' ' ')"
-  fi
+  fixed=$(yq '.jobs | to_entries | .[] | select(.value."runs-on" | test("^\$\{\{ vars\.CI_RUNNER \|\| .ubuntu-(latest|slim). \}\}$") | not) | .key' "$f")
+  [ -z "$fixed" ] || err "$f : jobs sans runs-on aiguillé par CI_RUNNER : $(echo "$fixed" | tr '\n' ' ')"
 
   for ref in $(grep -oE '\binputs\.[A-Za-z0-9_-]+' "$f" | sed 's/^inputs\.//' | sort -u); do
     [ "$(yq ".on.workflow_call.inputs | has(\"$ref\")" "$f")" = true ] || err "$f : input '$ref' utilisé mais non déclaré"
