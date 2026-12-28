@@ -12,7 +12,7 @@ permissions: {}
 
 jobs:
   release:
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
     timeout-minutes: 5
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
