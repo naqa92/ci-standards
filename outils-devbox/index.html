@@ -1022,10 +1022,11 @@
 
 
 <h1 id="outils-devbox">Outils Devbox<a class="headerlink" href="#outils-devbox" title="Permanent link">#</a></h1>
-<p><code>cache.nixos.org</code> ne fournit pas Terraform compilé, à cause de sa licence. Le flake <code>nix/terraform</code> installe le binaire publié par HashiCorp, somme SHA-256 vérifiée, à la même version que <code>terraform-check</code>. Dans <code>devbox.json</code>, à la place de <code>terraform@&lt;version&gt;</code> (Linux x86-64 seulement) :</p>
+<p><code>cache.nixos.org</code> ne fournit pas Terraform compilé, à cause de sa licence. Le flake <code>nix/terraform</code> installe le binaire publié par HashiCorp, somme SHA-256 vérifiée, à la même version que <code>terraform-check</code>. Dans <code>devbox.json</code>, à la place de <code>terraform@&lt;version&gt;</code> (Linux, x86-64 et ARM64) :</p>
 <div class="highlight"><pre><span></span><code><span class="s2">"github:naqa92/ci-standards/&lt;tag ou SHA&gt;?dir=nix/terraform"</span>
 </code></pre></div>
 <p>Renovate suit la référence quand c'est un tag de release.</p>
+<p>Le flake <code>nix/revyl</code> (<code>?dir=nix/revyl</code>) installe de même la CLI <code>revyl</code> depuis sa release GitHub, sommes vérifiées, pour Linux et macOS. Sa version ne se monte qu'à la main, avec les quatre sommes.</p>
 <p>Entrées de <code>jetify-com/devbox-install-action</code> dans un job :</p>
 <table>
 <thead>
