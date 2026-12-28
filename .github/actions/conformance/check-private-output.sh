@@ -170,6 +170,10 @@ if [ "$existing" = 1 ]; then
     || err "tests : 'task test' absent des étapes d'un job local"
 fi
 
+# Runner : un job de test suit la variable du dépôt, sans quoi sa CI ne quitte pas les runners facturés de GitHub.
+yq_true '[.jobs[] | select(has("runs-on")) | select([.steps[].run | select(. != null) | select(test("(^|[[:space:];&|(]|-- )task test(:[[:alnum:]_:-]+)?([[:space:]]|$)"))] | length > 0) | ."runs-on" | select(tag == "!!str" and test("^ubuntu-"))] | length == 0' "$f" \
+  || err "tests : un job qui lance 'task test' porte runs-on: \${{ vars.CI_RUNNER || 'ubuntu-latest' }}"
+
 # Enchaînement : le build attend les contrôles (et les tests du repo), la release attend le build.
 need() { JOB=$1 DEP=$2 yq_true '[.jobs[strenv(JOB)].needs] | flatten | map(select(. == strenv(DEP))) | length > 0' "$f" || err "$1.needs : '$2' absent"; }
 if yq_true '.jobs | has("build-scan-push")' "$f"; then

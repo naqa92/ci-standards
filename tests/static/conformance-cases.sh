@@ -312,6 +312,9 @@ exit "$fail"
 ci_case image-origine '.jobs.update-gitops.with.image = "ghcr.io/naqa92/autre-repo"'
 ci_case image-path '.jobs.update-gitops.with."image-path" = ".image.tag"'
 ci_case appel-depot-voisin '.jobs.voisin = {"uses": "naqa92/ci-standards-fork/.github/workflows/version.yml@v1"}'
+ci_case test-runner-github-fige '.jobs.test."runs-on" = "ubuntu-24.04"'
+ci_case test-runner-macos '.jobs.test."runs-on" = "macos-26"' 0
+ci_case deploiement-runner-github '.jobs.deploy = {"runs-on": "ubuntu-latest", "permissions": {"contents": "read"}, "steps": [{"run": "echo deploie"}]}' 0
 ci_case job-local-nom-reserve '.jobs.build = {"runs-on": "ubuntu-latest", "steps": [{"run": "echo construit"}]}'
 ci_case permission-hors-readme '.jobs.secrets-scan.permissions.packages = "write"'
 # Le bloc de déploiement d'infra-modules est le seul bloc hors ci-standards dont l'appelant peut déclarer des permissions, dans la limite des deux siennes.
