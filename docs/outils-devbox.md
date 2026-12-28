@@ -1,12 +1,14 @@
 # Outils Devbox
 
-`cache.nixos.org` ne fournit pas Terraform compilé, à cause de sa licence. Le flake `nix/terraform` installe le binaire publié par HashiCorp, somme SHA-256 vérifiée, à la même version que `terraform-check`. Dans `devbox.json`, à la place de `terraform@<version>` (Linux x86-64 seulement) :
+`cache.nixos.org` ne fournit pas Terraform compilé, à cause de sa licence. Le flake `nix/terraform` installe le binaire publié par HashiCorp, somme SHA-256 vérifiée, à la même version que `terraform-check`. Dans `devbox.json`, à la place de `terraform@<version>` (Linux, x86-64 et ARM64) :
 
 ```json
 "github:naqa92/ci-standards/<tag ou SHA>?dir=nix/terraform"
 ```
 
 Renovate suit la référence quand c'est un tag de release.
+
+Le flake `nix/revyl` (`?dir=nix/revyl`) installe de même la CLI `revyl` depuis sa release GitHub, sommes vérifiées, pour Linux et macOS. Sa version ne se monte qu'à la main, avec les quatre sommes.
 
 Entrées de `jetify-com/devbox-install-action` dans un job :
 

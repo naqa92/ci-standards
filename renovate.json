@@ -111,7 +111,7 @@
       ],
       "groupName": "outils-ci",
       "prBodyNotes": [
-        "Mettre à jour la variable `*_SHA256` voisine de `*_VERSION` dans le workflow ou l'action composite : SHA256 de l'archive linux de la release, faute de quoi `sha256sum -c` échoue. Pour Terraform, `TERRAFORM_SHA256` est celui de `terraform_<version>_linux_amd64.zip` (fichier `terraform_<version>_SHA256SUMS` de la release), à reporter aussi dans `nix/terraform/flake.nix`."
+        "Mettre à jour la variable `*_SHA256` voisine de `*_VERSION` dans le workflow ou l'action composite : SHA256 de l'archive linux de la release, faute de quoi `sha256sum -c` échoue. Pour Terraform, `TERRAFORM_SHA256` est celui de `terraform_<version>_linux_amd64.zip` (fichier `terraform_<version>_SHA256SUMS` de la release), à reporter aussi dans `nix/terraform/flake.nix`, où `TERRAFORM_SHA256_ARM64` est celui de `terraform_<version>_linux_arm64.zip`."
       ]
     }
   ]
