@@ -341,6 +341,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#choisir-le-runner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choisir le runner
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1088,6 +1099,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#choisir-le-runner" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choisir le runner
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1126,6 +1148,11 @@
 <li><strong>Dépôt Terraform</strong> : <a href="terraform-check/">terraform-check</a>.</li>
 <li><strong>Dépôt GitOps</strong> : <a href="gitops-validate/">gitops-validate</a> et <a href="argocd-diff-preview/">argocd-diff-preview</a>.</li>
 </ul>
+<h2 id="choisir-le-runner">Choisir le runner<a class="headerlink" href="#choisir-le-runner" title="Permanent link">#</a></h2>
+<p>Chaque bloc tourne sur le runner nommé par la variable <code>CI_RUNNER</code> du dépôt appelant (ou de son organisation), et sur <code>ubuntu-latest</code> ou <code>ubuntu-slim</code> quand elle est absente. Le même aiguillage vaut pour les jobs propres au dépôt :</p>
+<div class="highlight"><pre><span></span><code><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ vars.CI_RUNNER || 'ubuntu-latest' }}</span>
+</code></pre></div>
+<p>Ne pas poser <code>CI_RUNNER</code> sur un dépôt public avec un runner auto-hébergé : une PR venue d'un fork y exécuterait son code. <code>argocd-diff-preview</code> reste toujours sur <code>ubuntu-latest</code>.</p>
 
 
 
