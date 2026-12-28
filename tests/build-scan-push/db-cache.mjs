@@ -19,7 +19,7 @@ const store = [];
 // Actions sans effet sur la base de vulnérabilités quand rien n'est publié.
 const inert = /^(actions\/(checkout|upload-artifact)|docker\/(setup-docker-action|setup-qemu-action|setup-buildx-action|build-push-action))@/;
 
-function run({ latest, updateFails = false, checkFails = false, cacheDown = false }) {
+function run({ latest, updateFails = false, checkFails = false, cacheDown = false, environment = "github-hosted" }) {
   const dir = join(root, "runner");
   rmSync(dir, { recursive: true, force: true });
   const home = join(dir, "home");
@@ -34,7 +34,7 @@ function run({ latest, updateFails = false, checkFails = false, cacheDown = fals
   Object.assign(inputs, { version: "1.0.0", push: false });
   const github = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: "naqa92/app",
     event: { repository: { name: "app" } }, run_id: "1", run_attempt: "1", workspace };
-  const runner = { temp, os: "Linux", arch: "X64" };
+  const runner = { temp, os: "Linux", arch: "X64", environment };
   // Une sortie jamais écrite vaut '' dans une expression GitHub.
   const context = (outputs, outcome) => ({ outcome,
     outputs: new Proxy(outputs, { get: (target, name) => target[name] ?? "" }) });
@@ -199,6 +199,8 @@ function expect(scenario, options, expected) {
   return result;
 }
 
+expect("runner auto-hébergé : base téléchargée, jamais envoyée au cache GitHub", { latest: "A", environment: "self-hosted" },
+  { ok: true, avant: ["none"], scan: ["A"], enregistre: [] });
 const first = expect("cache vide, base A", { latest: "A" },
   { ok: true, avant: ["none"], scan: ["A"], enregistre: ["A"] });
 expect("base A inchangée : cache exact, mise à jour relancée, rien à enregistrer", { latest: "A" },

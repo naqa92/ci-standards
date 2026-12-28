@@ -22,7 +22,7 @@ permissions: {}
 
 jobs:
   lint-dotnet:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       findings: ${{ steps.lint.outputs.findings }}

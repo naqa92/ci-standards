@@ -22,7 +22,7 @@ permissions: {}
 
 jobs:
   terraform-check:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     outputs:
       findings: ${{ steps.check.outputs.findings }}
