@@ -132,3 +132,4 @@ jobs:
           devbox run -- bash tests/argocd-diff-preview/parity.sh publish-revision
           devbox run -- bash tests/argocd-diff-preview/parity.sh render-comparison
           devbox run -- bash tests/argocd-diff-preview/parity.sh artifact-scope
+          devbox run -- bash tests/argocd-diff-preview/parity.sh enable-helm

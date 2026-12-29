@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expressions } from "./expressions.mjs";
 
@@ -53,6 +53,22 @@ function pairs(path) {
 
 const journal = [];
 
+function downloadGitopsArtifact(options) {
+  // actions/download-artifact v8.0.2 (src/download-artifact.ts) extracts a single
+  // match directly at path and selects artifacts in the current run without a token.
+  const { REPLAY_GITOPS_ARTIFACT: artifact, REPLAY_GITOPS_ARTIFACT_ID: id } = process.env;
+  const path = resolve(workspace, options.path ?? ".");
+  if (!artifact || options["artifact-ids"] !== id ||
+      ["name", "pattern", "github-token", "repository", "run-id"].some((key) => options[key]) ||
+      options["skip-decompress"] === "true" || !path.startsWith(runner.temp + "/") ||
+      (existsSync(path) && readdirSync(path).length !== 0)) {
+    throw new Error("Téléchargement de rejeu : ID, portée ou destination inattendus");
+  }
+  cpSync(artifact, path, { recursive: true, verbatimSymlinks: true });
+  writeFileSync(join(workspace, "downloaded-artifact-id"), id);
+  return { outcome: "success", outputs: { "download-path": path } };
+}
+
 function replay(sequence, inputs, context, inherited, directory) {
   const steps = {};
   let failed = false;
@@ -72,6 +88,9 @@ function replay(sequence, inputs, context, inherited, directory) {
         mkdirSync(path, { recursive: true });
         copyFileSync(join(workspace, "diff.md"), join(path, "diff.md"));
         result = { outcome: "success", outputs: {} };
+      } else if (name === "gitops-validate" && sequence === job.steps &&
+          /^actions\/download-artifact@[0-9a-f]{40}$/.test(actionRef)) {
+        result = downloadGitopsArtifact(variables(step.with, render));
       } else if (previewUpload || /^(actions\/checkout|hashicorp\/setup-terraform|astral-sh\/setup-uv)@/.test(actionRef)
           || (skipRun && skipRun.test(step.run ?? ""))) {
         // Les copies temporaires représentent le checkout. Terraform et uv viennent du PATH.

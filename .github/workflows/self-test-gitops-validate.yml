@@ -91,3 +91,4 @@ jobs:
           devbox run -- bash tests/gitops-validate/parity.sh locked-helm
           devbox run -- bash tests/gitops-validate/parity.sh checkov
           devbox run -- bash tests/gitops-validate/parity.sh checkov-applicationset
+          devbox run -- bash tests/gitops-validate/parity.sh manifest-artifact

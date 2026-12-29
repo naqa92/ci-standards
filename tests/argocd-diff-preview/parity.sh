@@ -4,8 +4,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/../static/lib.sh"
 
 name=argocd-diff-preview
 case "${1:-repo-credentials}" in
-  repo-credentials|push-no-comment|publish-revision|render-comparison|artifact-scope) ;;
-  *) echo "Usage : $0 {repo-credentials|push-no-comment|publish-revision|render-comparison|artifact-scope}" >&2; exit 2 ;;
+  repo-credentials|push-no-comment|publish-revision|render-comparison|artifact-scope|enable-helm) ;;
+  *) echo "Usage : $0 {repo-credentials|push-no-comment|publish-revision|render-comparison|artifact-scope|enable-helm}" >&2; exit 2 ;;
 esac
 [ -f ".github/workflows/$name.yml" ] || { err "${1:-repo-credentials} : workflow $name absent"; exit "$fail"; }
 
@@ -184,6 +184,27 @@ if [ -n "${DOCKER_APP:-}" ]; then
 fi
 DOCKER
 chmod +x "$tmp/bin/docker"
+
+if [ "${1:-}" = enable-helm ]; then
+  event='{"server_url":"https://github.com","event":{"repository":{"private":false},
+    "pull_request":{"base":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}'
+  for enable in true false; do
+    workspace="$tmp/$enable"
+    mkdir "$workspace"
+    inputs=$(jq -nc --argjson enable "$enable" '{"enable-helm":$enable}')
+    result=$(PATH="$tmp/bin:$PATH" DOCKER_WITNESS="$workspace" REPLAY_GITHUB="$event" \
+      node tests/checks/replay.mjs "$PWD" "$workspace" "$tmp" "$name" "$inputs")
+    [[ $(jq -r '.result' <<<"$result") == success && -f "$workspace/rendered" &&
+      -f "$workspace/argo-values.json" && ! -e "$workspace/invalid-argo-values-mount" ]] ||
+      { err "enable-helm=$enable : le conteneur ne reçoit pas les valeurs éphémères en lecture seule"; continue; }
+    jq -es --argjson enable "$enable" '
+      . == [{redis:{image:{repository:"docker.io/library/redis"}}}
+        + (if $enable then {configs:{cm:{"kustomize.buildOptions":"--enable-helm"}}} else {} end)]
+    ' "$workspace/argo-values.json" >/dev/null ||
+      err "enable-helm=$enable : les valeurs Argo CD transmises au conteneur ne correspondent pas à l’option"
+  done
+  exit "$fail"
+fi
 
 if [ "${1:-}" = render-comparison ]; then
   fixture=tests/fixtures/argocd-diff-preview
