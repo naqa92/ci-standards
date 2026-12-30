@@ -5,7 +5,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../static/lib.sh"
 
 only=${1:-all}
-case "$only" in all|clean|mixed|locked-helm|lint-config|invalid-schema|checkov|checkov-applicationset) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
+case "$only" in all|clean|mixed|locked-helm|lint-config|invalid-schema|checkov|checkov-applicationset|manifest-artifact) ;; *) echo "Scénario inconnu : $only" >&2; exit 2 ;; esac
 name=gitops-validate
 workflow=.github/workflows/$name.yml
 [ -f "$workflow" ] || { err "$only : $workflow absent"; exit "$fail"; }
@@ -28,6 +28,10 @@ replay() {
     {"working-directory": $dir} + (if $blocking then {"fail-on-findings": true} else {} end)
     + (if $exclude != "" then {"exclude-regex": $exclude} else {} end)
   ')
+  run_replay "$scenario" "$inputs"
+}
+run_replay() {
+  local scenario=$1 inputs=$2
   log=$work/$scenario.log
   touch "$log"
   chmod 0600 "$log"
@@ -44,6 +48,74 @@ expect_result() {
     err "$1 : verdict $result, attendu $2"
   fi
 }
+
+if wanted manifest-artifact; then
+  for scenario in default artifact-informational artifact-blocking artifact-schema artifact-lint \
+      artifact-empty artifact-extra-file artifact-symlink artifact-wrong-name; do
+    workspace=$work/$scenario
+    artifact=$work/$scenario-artifact
+    mkdir "$workspace" "$artifact"
+    cp "$fixtures/raw/"*.yaml "$workspace/"
+    sed 's/name: reader/name: artifact-reader/' "$fixtures/kustomize/role.yaml" >"$artifact/manifests.yaml"
+    inputs='{"manifest-artifact-id":"42"}'
+    expected=success
+    case "$scenario" in
+      default) inputs='{}' ;;
+      artifact-informational) ;;
+      artifact-blocking) inputs='{"manifest-artifact-id":"42","fail-on-findings":true}'; expected=failure ;;
+      artifact-schema) printf 'unknownField: true\n' >>"$artifact/manifests.yaml"; expected=failure ;;
+      artifact-lint)
+        sed 's/nginx:1.28.0/nginx:latest/' "$fixtures/raw/"*.yaml >"$artifact/manifests.yaml"
+        expected=failure ;;
+      artifact-empty) : >"$artifact/manifests.yaml"; expected=failure ;;
+      artifact-extra-file) cp "$artifact/manifests.yaml" "$artifact/.extra.yaml"; expected=failure ;;
+      artifact-symlink)
+        mv "$artifact/manifests.yaml" "$work/symlink-target.yaml"
+        ln -s "$work/symlink-target.yaml" "$artifact/manifests.yaml"
+        expected=failure ;;
+      artifact-wrong-name) mv "$artifact/manifests.yaml" "$artifact/other.yaml"; expected=failure ;;
+    esac
+
+    REPLAY_GITOPS_ARTIFACT_ID=42 REPLAY_GITOPS_ARTIFACT="$artifact" run_replay "$scenario" "$inputs"
+    if [ "$scenario" = default ]; then
+      expect_result "$scenario" success
+      [ ! -e "$workspace/downloaded-artifact-id" ] || err "$scenario : téléchargement sans ID"
+      grep -Fq 'Valid: 1' "$log" || err "$scenario : le manifeste du checkout n’est pas validé"
+      continue
+    fi
+    if [ ! -f "$workspace/downloaded-artifact-id" ] ||
+       [ "$(cat "$workspace/downloaded-artifact-id")" != 42 ]; then
+      err "$scenario : le validateur n’a pas téléchargé l’artefact demandé"
+      exit "$fail"
+    fi
+    expect_result "$scenario" "$expected"
+    case "$scenario" in
+      artifact-informational|artifact-blocking)
+        if ! jq -e '.outputs.findings == "true"' "$work/$scenario.json" >/dev/null ||
+           ! grep -Eq 'CKV_K8S_21.*Role\.default\.artifact-reader' "$log"; then
+          err "$scenario : le constat Checkov émis sur le rôle de l’artefact est absent"
+        fi ;;
+      artifact-schema)
+        grep -Fq 'Role artifact-reader is invalid:' "$log" ||
+          err "$scenario : kubeconform n’a pas refusé le champ inconnu de l’artefact" ;;
+      artifact-lint)
+        grep -Fq '(check: latest-tag,' "$log" ||
+          err "$scenario : kube-linter n’a pas signalé l’image :latest de l’artefact" ;;
+    esac
+  done
+
+  for inputs in '{"manifest-artifact-id":"0"}' '{"manifest-artifact-id":"-42"}' \
+      '{"manifest-artifact-id":"42x"}' '{"manifest-artifact-id":"42,43"}' \
+      '{"manifest-artifact-id":"42","working-directory":"nested"}' \
+      '{"manifest-artifact-id":"42","exclude-regex":"^other"}'; do
+    workspace=$(mktemp -d "$work/selection.XXXXXXXX")
+    mkdir "$workspace/nested"
+    cp "$fixtures/raw/"*.yaml "$workspace/nested/"
+    scenario=${workspace##*/}
+    run_replay "$scenario" "$inputs"
+    [ "$result" = failure ] || err "artifact-selection : sélection ambiguë ou ID invalide accepté : $inputs"
+  done
+fi
 
 if wanted clean; then
   for fixture in raw kustomize helm; do

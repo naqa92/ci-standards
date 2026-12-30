@@ -91,3 +91,42 @@ jobs:
           devbox run -- bash tests/gitops-validate/parity.sh locked-helm
           devbox run -- bash tests/gitops-validate/parity.sh checkov
           devbox run -- bash tests/gitops-validate/parity.sh checkov-applicationset
+          devbox run -- bash tests/gitops-validate/parity.sh manifest-artifact
+
+  upload-rendered-manifests:
+    if: github.repository == 'naqa92/ci-standards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the manifest to validate
+        run: cp tests/fixtures/gitops-validate/kustomize/role.yaml "$RUNNER_TEMP/manifests.yaml"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        with:
+          name: gitops-validation-manifests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/manifests.yaml
+          if-no-files-found: error
+          retention-days: 1
+
+  gitops-validate-artifact:
+    needs: upload-rendered-manifests
+    if: github.repository == 'naqa92/ci-standards'
+    uses: $/.github/workflows/gitops-validate.yml
+    with:
+      manifest-artifact-id: ${{ needs.upload-rendered-manifests.outputs.artifact-id }}
+
+  check-artifact-validation:
+    needs: gitops-validate-artifact
+    if: github.repository == 'naqa92/ci-standards'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify the informational finding on the uploaded Role
+        env:
+          FINDINGS: ${{ needs.gitops-validate-artifact.outputs.findings }}
+        run: test "$FINDINGS" = true
