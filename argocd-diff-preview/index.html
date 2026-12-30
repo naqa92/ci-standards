@@ -1026,6 +1026,7 @@
 <h1 id="argocd-diff-preview">argocd-diff-preview<a class="headerlink" href="#argocd-diff-preview" title="Permanent link">#</a></h1>
 <p>Sur une PR issue du même dépôt, compare le commit de base au merge proposé par GitHub avec argocd-diff-preview v0.2.20 épinglé par digest. Un job en lecture seule rend le diff. Avant de créer ou de mettre à jour le commentaire du bot, le second job vérifie que le rendu correspond à la tête courante de la PR.</p>
 <p>Le rendu utilise le chart Argo CD <code>10.20.12</code> par défaut et récupère Redis depuis <code>docker.io/library/redis</code> avec le tag fourni par ce chart. Pour reproduire le moteur du cluster, passer sa version exacte de chart au format <code>X.Y.Z</code> dans <code>argocd-chart-version</code>. Les deux révisions utilisent le même moteur. L’expression régulière optionnelle <code>diff-ignore</code> indique les lignes à ignorer dans le diff. Par défaut, le bloc ne filtre aucune ligne.</p>
+<p>Si les sources Kustomize déclarent des charts dans <code>helmCharts</code>, passer <code>enable-helm: true</code> pour activer <code>--enable-helm</code> dans les valeurs éphémères d’Argo CD. L’option vaut <code>false</code> par défaut.</p>
 <table>
 <thead>
 <tr>
