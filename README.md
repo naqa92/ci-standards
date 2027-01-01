@@ -24,6 +24,7 @@ Les workflows GitHub Actions et le preset Renovate de ce dépôt sont utilisable
 | [lint-rust](docs/lint-rust.md) | Lint Rust |
 | [lint-dotnet](docs/lint-dotnet.md) | Lint C# |
 | [conformance](docs/conformance.md) | Conformité de la CI d'une application aux blocs centraux |
+| [socket-check](docs/socket-check.md) | Scan Socket réussi et sans alerte ouverte sur les PR Renovate |
 | [version](docs/version.md) | Calcul de la prochaine version |
 | [build-scan-push](docs/build-scan-push.md) | Build, scan Grype et publication GHCR des images |
 | [publish-chart](docs/publish-chart.md) | Validation et publication OCI des charts Helm |

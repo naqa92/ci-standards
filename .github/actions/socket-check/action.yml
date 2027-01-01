@@ -1,0 +1,14 @@
+name: socket-check
+description: Exige un scan Socket réussi et aucune alerte non acquittée sur la PR
+
+runs:
+  using: composite
+  steps:
+    - name: Require a successful Socket scan without open alert
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ github.event.pull_request.number }}
+        SHA: ${{ github.event.pull_request.head.sha }}
+      run: bash "$GITHUB_ACTION_PATH/socket-check.sh"

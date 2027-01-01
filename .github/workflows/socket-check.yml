@@ -1,0 +1,17 @@
+name: socket-check
+
+on:
+  workflow_call:
+
+permissions: {}
+
+jobs:
+  socket-check:
+    if: github.event.pull_request.user.login == 'renovate[bot]'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      pull-requests: read
+    steps:
+      - uses: $/.github/actions/socket-check

@@ -317,6 +317,9 @@ ci_case test-runner-github-fige '.jobs.test."runs-on" = "ubuntu-24.04"'
 ci_case test-runner-macos '.jobs.test."runs-on" = "macos-26"' 0
 ci_case deploiement-runner-github '.jobs.deploy = {"runs-on": "ubuntu-latest", "permissions": {"contents": "read"}, "steps": [{"run": "echo deploie"}]}' 0
 ci_case job-local-nom-reserve '.jobs.build = {"runs-on": "ubuntu-latest", "steps": [{"run": "echo construit"}]}'
+socket_ci() { echo ".jobs.socket-check = {\"uses\": \"naqa92/ci-standards/.github/workflows/socket-check.yml@$sha\", \"permissions\": $1} | .jobs.socket-check.uses line_comment = \"$tag\""; }
+ci_case socket-check-permissions "$(socket_ci '{"checks": "read", "pull-requests": "read"}')" 0
+ci_case socket-check-permission-en-trop "$(socket_ci '{"checks": "read", "pull-requests": "write"}')"
 ci_case permission-hors-readme '.jobs.secrets-scan.permissions.packages = "write"'
 # Le bloc de déploiement d'infra-modules est le seul bloc hors ci-standards dont l'appelant peut déclarer des permissions, dans la limite des deux siennes.
 deploy_ci() {

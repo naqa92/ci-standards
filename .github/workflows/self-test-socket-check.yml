@@ -1,0 +1,42 @@
+name: self-test-socket-check
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/self-test-socket-check.yml
+      - .github/workflows/socket-check.yml
+      - .github/actions/socket-check/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/self-test-socket-check.yml
+      - .github/workflows/socket-check.yml
+      - .github/actions/socket-check/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  socket-check-call:
+    if: github.repository == 'naqa92/ci-standards'
+    permissions:
+      checks: read
+      pull-requests: read
+    uses: $/.github/workflows/socket-check.yml
+
+  socket-check-result:
+    if: always() && github.repository == 'naqa92/ci-standards'
+    needs: [socket-check-call]
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      RESULT: ${{ needs.socket-check-call.result }}
+      EXPECTED: ${{ github.event.pull_request.user.login == 'renovate[bot]' && 'success' || 'skipped' }}
+    steps:
+      - name: The scan is required on a Renovate PR and skipped everywhere else
+        run: test "$RESULT" = "$EXPECTED"

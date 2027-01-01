@@ -119,6 +119,7 @@ allowed() {
     checks|conformance|secrets-scan|lint-go|lint-rust|lint-dotnet|lint-node|lint-python|version) echo "contents:read" ;;
     build-scan-push|publish-chart) echo "contents:read packages:write" ;;
     release) echo "contents:write" ;;
+    socket-check) echo "checks:read pull-requests:read" ;;
     infra-modules/deploy-cloudflare) echo "contents:read statuses:write" ;;
     *) echo "" ;;
   esac

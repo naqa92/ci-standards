@@ -16,6 +16,7 @@ nav:
       - lint-rust: lint-rust.md
       - lint-dotnet: lint-dotnet.md
       - conformance: conformance.md
+      - socket-check: socket-check.md
   - Publication:
       - version: version.md
       - build-scan-push: build-scan-push.md
