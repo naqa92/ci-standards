@@ -54,9 +54,9 @@ check "les règles de délai ne sont pas exactement 3 jours (patch, digest), 7 j
        {"matchUpdateTypes": ["minor", "major"], "minimumReleaseAge": "7 days"},
        {"matchPackageNames": ["naqa92/ci-standards"], "groupName": "ci-standards", "minimumReleaseAge": null, "automerge": false}]'
 
-# La règle ci-standards hérite du schedule global : un schedule propre ouvrirait une PR, donc une CI facturée, par release et par dépôt.
-check "la règle ci-standards porte son propre schedule au lieu du créneau hebdomadaire du preset" \
-  '[.packageRules[] | select(.groupName == "ci-standards") | has("schedule")] == [false]'
+# Chaque PR ci-standards lance une CI facturée par dépôt : une par mois au plus, le premier lundi (Renovate exige le jour du mois et celui de la semaine).
+check "la règle ci-standards n'est pas limitée au premier lundi du mois" \
+  '[.packageRules[] | select(.groupName == "ci-standards") | .schedule] == [["* 0-5 1-7 * 1"]]'
 
 # Épinglage par SHA des actions (depType action) et des reusable workflows (depType workflow), commentaire de version semver.
 check "les actions et reusable workflows ne sont pas épinglés par digest (pinDigests sur depType action et workflow)" \

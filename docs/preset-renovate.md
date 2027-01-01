@@ -6,7 +6,7 @@ Il fixe : `config:recommended`, les commits sémantiques, le groupe `group:allNo
 
 Une PR majeure lance sa CI une fois, à son ouverture : Renovate ne la rebase ni ne la met à jour seul (`rebaseWhen: never`), même en conflit ou à la sortie d'une version suivante. Cocher sa case de rebase avant de la fusionner.
 
-Les mises à jour de `naqa92/ci-standards` ont leur propre PR au même créneau hebdomadaire, sans délai et sans fusion automatique par défaut. Elles couvrent aussi un flake de ci-standards appelé par un `devbox.json` au tag de release. Pour un correctif urgent, cocher sa case dans le Dependency Dashboard du dépôt : Renovate ouvre la PR hors créneau.
+Les mises à jour de `naqa92/ci-standards` ont leur propre PR le premier lundi du mois, à la même heure, sans délai et sans fusion automatique par défaut. Elles couvrent aussi un flake de ci-standards appelé par un `devbox.json` au tag de release. Pour un correctif urgent, cocher sa case dans le Dependency Dashboard du dépôt : Renovate ouvre la PR hors créneau.
 
 ## Fusion automatique
 
@@ -20,7 +20,7 @@ Renovate fusionne alors les minors, les patchs et les digests, `naqa92/ci-standa
 
 - Renovate fusionne lui-même (`platformAutomerge: false`) : la fusion automatique de GitHub n'attend pas les tests quand aucune protection de branche ne les exige.
 - Une PR non majeure n'est rebasée que sur conflit (`rebaseWhen: conflicted`), pour ne pas relancer la CI de toutes les PR à chaque fusion. Deux mises à jour fusionnées à la suite ne sont donc testées ensemble que par la CI de la branche par défaut.
-- La fusion n'a lieu que dans le créneau du preset commun. Une CI qui finit après attend le créneau suivant.
+- La fusion n'a lieu que dans le créneau du preset commun. Une CI qui finit après attend le créneau suivant, un mois plus tard pour `naqa92/ci-standards`.
 - ci-standards appelé par un `devbox.json` garde une PR à part, « ci-standards-devbox », à fusionner à la main : Renovate ne met pas à jour `devbox.lock`.
 - Un check absent ne bloque pas la fusion, et le seul check vert d'une App suffit : ne pas l'activer sur un dépôt sans CI de PR, ni là où une fusion met en production sans étape manuelle.
 - Un scan Socket absent ou une alerte « Warn » ne bloquent pas non plus : appeler [socket-check](socket-check.md) dans la CI de PR.

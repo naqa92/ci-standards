@@ -17,9 +17,9 @@ check "les délais ne portent pas exactement patch+digest à 3 jours puis minor+
   '[.packageRules[] | select(.minimumReleaseAge != null) | [.matchUpdateTypes, .minimumReleaseAge]] == [[["patch", "digest"], "3 days"], [["minor", "major"], "7 days"]]'
 check "une majeure ouverte est rebasée ou mise à jour seule : sa CI repartirait chaque semaine" \
   '[.packageRules[] | select(has("rebaseWhen")) | del(.description)] == [{"matchUpdateTypes": ["major"], "rebaseWhen": "never"}]'
-check "la règle ci-standards n'est pas exactement : la source publique, groupe ci-standards, sans délai, sans schedule propre, sans automerge, avec une note sur devbox.lock" \
+check "la règle ci-standards n'est pas exactement : la source publique, groupe ci-standards, le premier lundi du mois, sans délai, sans automerge, avec une note sur devbox.lock" \
   '[.packageRules[] | select(.groupName == "ci-standards") | select(any(.prBodyNotes[]?; contains("devbox.lock"))) | del(.description, .prBodyNotes)]
-   == [{"matchPackageNames": ["naqa92/ci-standards"], "groupName": "ci-standards",
+   == [{"matchPackageNames": ["naqa92/ci-standards"], "groupName": "ci-standards", "schedule": ["* 0-5 1-7 * 1"],
         "minimumReleaseAge": null, "automerge": false}]'
 
 # Les customManagers regex suivent chacun une version figée dont le checksum ne suit pas : la dépendance de go-task/setup-task est ciblée par son nom.

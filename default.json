@@ -39,9 +39,10 @@
       "prBodyNotes": ["Mettre à jour `with.checksum` de `go-task/setup-task` : SHA256 de l'archive de la plateforme du runner (ligne de `task_checksums.txt` de la release), faute de quoi le job échoue."]
     },
     {
-      "description": "ci-standards : PR à part au créneau hebdomadaire, sans délai, sans automerge",
+      "description": "ci-standards : PR à part le premier lundi du mois, sans délai, sans automerge",
       "matchPackageNames": ["naqa92/ci-standards"],
       "groupName": "ci-standards",
+      "schedule": ["* 0-5 1-7 * 1"],
       "minimumReleaseAge": null,
       "automerge": false,
       "prBodyNotes": ["Si `devbox.json` change : lancer `devbox install` et commiter `devbox.lock` dans cette PR."]
