@@ -28,6 +28,11 @@
     { "description": "Patchs et digests : attendre 3 jours", "matchUpdateTypes": ["patch", "digest"], "minimumReleaseAge": "3 days" },
     { "description": "Minors et majeures : attendre 7 jours", "matchUpdateTypes": ["minor", "major"], "minimumReleaseAge": "7 days" },
     {
+      "description": "Majeures jamais rebasées seules : chaque fusion et chaque nouvelle version relanceraient leur CI ; la case de rebase de la PR les met à jour",
+      "matchUpdateTypes": ["major"],
+      "rebaseWhen": "never"
+    },
+    {
       "description": "Task : le checksum de setup-task ne suit pas la version",
       "matchDepNames": ["go-task/task"],
       "groupName": "task",

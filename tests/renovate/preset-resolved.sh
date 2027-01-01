@@ -72,10 +72,12 @@ check "la règle ci-standards ne vient pas après la règle de groupe et les deu
    | ($ci | length) == 1 and ($before | length) == 3 and ($before | max) < $ci[0]'
 
 # Branche d'une mise à jour mineure, lue sur un vrai lookup sans réseau : un registre custom servi depuis 127.0.0.1 donne
-# 1.1.0 à chaque dépendance de deps.txt. ci-standards part dans sa propre branche, le reste dans le groupe des non-majeurs.
+# 1.1.0 et 2.0.0 à chaque dépendance de deps.txt. ci-standards part dans sa propre branche, le reste dans le groupe des non-majeurs ;
+# seules les majeures ne sont jamais rebasées.
 mkdir "$work/branches"
-printf '{"releases":[{"version":"1.0.0"},{"version":"1.1.0"}]}\n' >"$work/serve/registry.json"
+printf '{"releases":[{"version":"1.0.0"},{"version":"1.1.0"},{"version":"2.0.0"}]}\n' >"$work/serve/registry.json"
 jq -n --arg preset "http://127.0.0.1:$port/default.json" --arg registry "http://127.0.0.1:$port/registry.json" '{
+  logLevelRemap: [{matchMessage: "generateBranchConfig", newLogLevel: "debug"}],
   extends: [$preset],
   customDatasources: {local: {defaultRegistryUrlTemplate: $registry, format: "json"}},
   customManagers: [{customType: "regex", managerFilePatterns: ["/^deps.txt$/"], datasourceTemplate: "custom.local",
@@ -89,8 +91,13 @@ jq -n --arg preset "http://127.0.0.1:$port/default.json" --arg registry "http://
   git -c user.email=t@example.test -c user.name=test commit -q -m deps
   RENOVATE_CONFIG_FILE="$work/branches.json" LOG_LEVEL=debug LOG_FORMAT=json renovate --platform=local --dry-run=lookup >"$work/branches.log" 2>&1
 ) || { echo "FAIL: renovate a échoué sur le lookup des branches" >&2; tail -20 "$work/branches.log" >&2; exit 1; }
-jq -c 'select(.msg == "packageFiles with updates") | [.config.regex[].deps[] | {(.depName): .updates[0].branchName}] | add' "$work/branches.log" >"$work/branches-out.json"
-jq -e '. == {"naqa92/ci-standards": "renovate/ci-standards", "example/other": "renovate/all-minor-patch"}' \
-  "$work/branches-out.json" >/dev/null || err "une mise à jour mineure de ci-standards ne part pas dans renovate/ci-standards (les autres dans renovate/all-minor-patch) : $(cat "$work/branches-out.json")"
+jq -c 'select(.msg == "generateBranchConfig") | .config | {(.[0].branchName): (map(.rebaseWhen) | unique)}' "$work/branches.log" | jq -sS add >"$work/branches-out.json"
+want='{
+  "renovate/all-minor-patch": ["auto"],
+  "renovate/ci-standards": ["auto"],
+  "renovate/example-other-2.x": ["never"],
+  "renovate/major-ci-standards": ["never"]
+}'
+diff <(jq -S . <<<"$want") "$work/branches-out.json" >&2 || err "branches ou rebase différents de ceux attendus (<)"
 
 exit "$fail"

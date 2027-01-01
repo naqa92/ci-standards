@@ -10,11 +10,6 @@
       "automerge": true
     },
     {
-      "description": "Majeures jamais rebasées seules : chaque fusion relancerait leur CI ; la case de rebase de la PR les met à jour",
-      "matchUpdateTypes": ["major"],
-      "rebaseWhen": "never"
-    },
-    {
       "description": "ci-standards appelé par un devbox.json : PR à part, sans fusion, car Renovate ne met pas à jour devbox.lock",
       "matchPackageNames": ["naqa92/ci-standards"],
       "matchFileNames": ["**/devbox.json"],
