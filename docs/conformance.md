@@ -6,6 +6,11 @@ Un job qui appelle un bloc d'un autre dépôt ne déclare pas de `permissions`. 
 
 Un job qui lance `task test` ne fige pas un runner `ubuntu-*` : il porte `runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}` ([Choisir le runner](index.md#choisir-le-runner)). Un runner macOS et les jobs de déploiement ne sont pas concernés.
 
+Deux garde-fous évitent de payer des minutes pour rien, dans tous les fichiers de `.github/workflows/` :
+
+- chaque job local porte `timeout-minutes` : sans lui, GitHub laisse tourner un job bloqué 6 heures ;
+- chaque workflow lancé sur `pull_request` porte `concurrency` avec `cancel-in-progress` : un nouveau commit annule le run du précédent. L'expression `${{ github.event_name == 'pull_request' }}` garde les runs de la branche par défaut.
+
 Chaque lockfile suivi par git, hors `fixtures/` et `node_modules/`, doit avoir le délai de 3 jours avant une nouvelle version dans la config de son gestionnaire. Renovate l'applique à ses PR ; ce réglage couvre les installations et les mises à jour faites à la main.
 
 | Lockfile | Fichier | Réglage |

@@ -1,5 +1,5 @@
 name: conformance
-description: Judges the app's ci.yml, renovate.json, package-manager release age and prebuilt Devbox tools against the standard; fails on any deviation
+description: Judges the app's ci.yml, renovate.json, package-manager release age, prebuilt Devbox tools and CI minutes guards against the standard; fails on any deviation
 
 inputs:
   path:
@@ -48,4 +48,5 @@ runs:
         bash "$ACTION_PATH/check-renovate-output.sh" "$APP" "${args[@]}" || rc=1
         bash "$ACTION_PATH/check-age-gate.sh" "$APP" || rc=1
         bash "$ACTION_PATH/check-nix-cache.sh" "$APP" || rc=1
+        bash "$ACTION_PATH/check-compute.sh" "$APP" || rc=1
         exit "$rc"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Juges de l'action `.github/actions/conformance` (check-private-output.sh, check-renovate-output.sh, check-age-gate.sh, check-nix-cache.sh) rejoués sur la fixture conforme (rc 0) et sur
+# Juges de l'action `.github/actions/conformance` (check-private-output.sh, check-renovate-output.sh, check-age-gate.sh, check-nix-cache.sh, check-compute.sh) rejoués sur la fixture conforme (rc 0) et sur
 # une déviante par écart, bâtie ici depuis la conforme : chacune est refusée (rc 1) et la conforme reste intacte.
 # À exécuter depuis la racine du repo : devbox run -- bash tests/static/conformance-cases.sh
 set -euo pipefail
@@ -8,9 +8,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 conforme="$PWD/tests/fixtures/conformance/conforme"
 private="$PWD/.github/actions/conformance/check-private-output.sh" renovate="$PWD/.github/actions/conformance/check-renovate-output.sh"
 gate="$PWD/.github/actions/conformance/check-age-gate.sh" nix="$PWD/.github/actions/conformance/check-nix-cache.sh"
+compute="$PWD/.github/actions/conformance/check-compute.sh"
 tag=v1.0.0 sha=1234567890abcdef1234567890abcdef12345678
 release="$PWD/.github/actions/conformance/check-release.sh"
-for j in "$private" "$renovate" "$gate" "$nix"; do [ -f "$j" ] || err "$j absent"; done
+for j in "$private" "$renovate" "$gate" "$nix" "$compute"; do [ -f "$j" ] || err "$j absent"; done
 command -v jactionlint >/dev/null || err "jactionlint absent du PATH (devbox run -- bash tests/static/conformance-cases.sh)"
 [ "$fail" = 0 ] || exit 1
 work=$(mktemp -d)
@@ -451,6 +452,29 @@ nix_case 1 cache-en-panne devbox.lock "$(nix_lock jq@latest panne)" \
   'FAIL: devbox.lock : cache.nixos.org répond 503 pour jq@latest, contrôle impossible'
 verdict 1 "nix-lock-illisible" bash -c 'echo "{" >"$1/devbox.lock"; bash "$2" "$1"' _ "$work/nix-en-cache" "$nix"
 verdict 2 "nix-usage-sans-argument" bash "$nix"
+
+# Minutes de CI : compute_case <attendu 0|1> <cas> <fichier> <workflow> <sortie attendue>, à côté du ci.yml conforme.
+compute_case() {
+  local want=$1 name=compute-$2 file=$3 content=$4 expected=$5 rc=0 out
+  app "$name"
+  printf '%s\n' "$content" >"$work/$name/.github/workflows/$file"
+  out=$(bash "$compute" "$work/$name" 2>&1) || rc=$?
+  [ "$rc" -eq "$want" ] && [ "$out" = "$expected" ] || err "$name : code $rc au lieu de $want ($out)"
+}
+no_cancel='lancé sur pull_request sans concurrency.cancel-in-progress, un nouveau commit laisserait tourner le run dépassé'
+verdict 0 "compute-conforme" bash "$compute" "$work/conforme"
+compute_case 0 cron-borne rappel.yml '{on: {schedule: [{cron: "0 7 1 * *"}]}, jobs: {rappel: {runs-on: ubuntu-latest, timeout-minutes: 5}}}' ''
+compute_case 1 cron-sans-limite rappel.yaml '{on: {schedule: [{cron: "0 7 1 * *"}]}, jobs: {rappel: {runs-on: ubuntu-latest}}}' \
+  'FAIL: rappel.yaml : job rappel sans timeout-minutes, GitHub le laisserait tourner 6 heures'
+compute_case 0 pr-annulee infra.yml '{on: {pull_request: null}, concurrency: {group: a, cancel-in-progress: "${{ github.event_name == '"'pull_request'"' }}"}, jobs: {t: {uses: ./a.yml}}}' ''
+compute_case 1 pr-en-table infra.yml '{on: {pull_request: null, push: null}, jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
+compute_case 1 pr-en-liste infra.yml '{on: [push, pull_request], jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
+compute_case 1 pr-en-chaine infra.yml '{on: pull_request, jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
+compute_case 1 pr-sans-annulation infra.yml '{on: pull_request, concurrency: {group: a, cancel-in-progress: false}, jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
+compute_case 1 pr-groupe-seul infra.yml '{on: pull_request, concurrency: a, jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
+verdict 1 "compute-workflow-illisible" bash -c 'echo "{" >"$1/.github/workflows/x.yml"; bash "$2" "$1"' _ "$work/compute-cron-borne" "$compute"
+verdict 2 "compute-usage-sans-argument" bash "$compute"
+
 verdict 2 "usage-sans-argument" bash "$private"
 verdict 2 "usage-option-inconnue" bash "$renovate" "$work/conforme" --inconnue
 # bin_sans <outil> : PATH réduit aux commandes des juges, sans <outil>.
