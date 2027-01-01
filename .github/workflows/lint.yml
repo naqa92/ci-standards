@@ -36,3 +36,6 @@ jobs:
 
       - name: Renovate preset resolved
         run: devbox run -- bash tests/renovate/preset-resolved.sh
+
+      - name: Renovate automerge preset resolved
+        run: devbox run -- bash tests/renovate/automerge-resolved.sh

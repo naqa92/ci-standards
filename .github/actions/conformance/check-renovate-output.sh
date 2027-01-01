@@ -20,7 +20,8 @@ jq -e . "$f" >/dev/null 2>&1 || { echo "FAIL: $f n'est pas du JSON valide" >&2; 
 preset="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)/default.json"
 [ -f "$preset" ] || { echo "FAIL: default.json absent" >&2; exit 1; }
 want="github>naqa92/ci-standards"
-jq -e --arg w "$want" '.extends == [$w]' "$f" >/dev/null || err "extends : $(jq -c '.extends' "$f") au lieu de [\"$want\"]"
+jq -e --arg w "$want" '.extends == [$w] or .extends == [$w, "\($w):automerge"]' "$f" >/dev/null \
+  || err "extends : $(jq -c '.extends' "$f") au lieu de [\"$want\"], suivi au plus de \"$want:automerge\""
 for k in timezone schedule updateNotScheduled; do
   jq -e --arg k "$k" 'has($k) | not' "$f" >/dev/null || err "clé '$k' recopiée : elle vient du preset"
 done

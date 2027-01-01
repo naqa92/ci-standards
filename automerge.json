@@ -1,0 +1,20 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Fusion automatique des mises à jour non majeures dont la CI est verte. Se place après le preset commun dans `extends`.",
+  "platformAutomerge": false,
+  "rebaseWhen": "conflicted",
+  "packageRules": [
+    {
+      "description": "Minors, patchs et digests fusionnés par Renovate, ci-standards compris",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true
+    },
+    {
+      "description": "ci-standards appelé par un devbox.json : PR à part, sans fusion, car Renovate ne met pas à jour devbox.lock",
+      "matchPackageNames": ["naqa92/ci-standards"],
+      "matchFileNames": ["**/devbox.json"],
+      "groupName": "ci-standards-devbox",
+      "automerge": false
+    }
+  ]
+}

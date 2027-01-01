@@ -339,6 +339,12 @@ ci_case setup-task-sans-checksum "$add_setup | del(.jobs.test.steps[-1].with.che
 ci_case setup-task-checksum-court "$add_setup | .jobs.test.steps[-1].with.checksum = \"abc123\""
 ci_case setup-task-sans-version "$add_setup | del(.jobs.test.steps[-1].with.version)"
 
+# Le preset de fusion automatique s'ajoute après le preset commun, seul et dans cet ordre : ses règles doivent passer après.
+renovate_case fusion-automatique '.extends += ["github>naqa92/ci-standards:automerge"]' --input 0
+renovate_case fusion-automatique-avant '.extends = ["github>naqa92/ci-standards:automerge"] + .extends'
+renovate_case fusion-automatique-seule '.extends = ["github>naqa92/ci-standards:automerge"]'
+renovate_case preset-tiers '.extends += ["github>example-org/renovate-config"]'
+renovate_case preset-en-trop '.extends += ["github>naqa92/ci-standards:automerge", ":automergeMajor"]'
 renovate_case preset-recopie '.schedule = ["* 0-5 * * 1"]'
 renovate_case regle-propre-perdue 'del(.packageRules[] | select(.groupName == "opentelemetry"))' --input
 renovate_case regle-devbox-absente 'del(.packageRules[] | select((.matchManagers // []) == ["devbox"]))' --devbox
