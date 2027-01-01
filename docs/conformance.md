@@ -9,7 +9,7 @@ Un job qui lance `task test` ne fige pas un runner `ubuntu-*` : il porte `runs-o
 Deux garde-fous évitent de payer des minutes pour rien, dans tous les fichiers de `.github/workflows/` :
 
 - chaque job local porte `timeout-minutes` : sans lui, GitHub laisse tourner un job bloqué 6 heures ;
-- chaque workflow lancé sur `pull_request` porte `concurrency` avec `cancel-in-progress` : un nouveau commit annule le run du précédent. L'expression `${{ github.event_name == 'pull_request' }}` garde les runs de la branche par défaut.
+- chaque workflow lancé sur `pull_request` porte `concurrency` avec `cancel-in-progress` : un nouveau commit annule le run du précédent. L'expression `${{ github.event_name == 'pull_request' }}` garde les runs de la branche par défaut. Un workflow dont chaque job règle sa propre `concurrency`, avec annulation ou file d'attente (`queue`), est admis : un déploiement avec état ne se coupe pas en cours.
 
 Chaque lockfile suivi par git, hors `fixtures/` et `node_modules/`, doit avoir le délai de 3 jours avant une nouvelle version dans la config de son gestionnaire. Renovate l'applique à ses PR ; ce réglage couvre les installations et les mises à jour faites à la main.
 

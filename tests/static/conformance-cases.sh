@@ -475,6 +475,10 @@ compute_case 1 pr-en-liste infra.yml '{on: [push, pull_request], jobs: {t: {uses
 compute_case 1 pr-en-chaine infra.yml '{on: pull_request, jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
 compute_case 1 pr-sans-annulation infra.yml '{on: pull_request, concurrency: {group: a, cancel-in-progress: false}, jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
 compute_case 1 pr-groupe-seul infra.yml '{on: pull_request, concurrency: a, jobs: {t: {uses: ./a.yml}}}' "FAIL: infra.yml : $no_cancel"
+compute_case 0 pr-jobs-en-file preview.yml '{on: pull_request, jobs: {a: {uses: ./a.yml, concurrency: {group: a, cancel-in-progress: false, queue: max}}, b: {uses: ./b.yml, concurrency: {group: b, cancel-in-progress: true}}}}' ''
+compute_case 1 pr-un-job-sans-file preview.yml '{on: pull_request, jobs: {a: {uses: ./a.yml, concurrency: {group: a, cancel-in-progress: false, queue: max}}, b: {uses: ./b.yml}}}' "FAIL: preview.yml : $no_cancel"
+compute_case 1 pr-job-sans-annulation-ni-file preview.yml '{on: pull_request, jobs: {a: {uses: ./a.yml, concurrency: {group: a, cancel-in-progress: false}}}}' "FAIL: preview.yml : $no_cancel"
+compute_case 1 pr-job-groupe-seul preview.yml '{on: pull_request, jobs: {a: {uses: ./a.yml, concurrency: a}}}' "FAIL: preview.yml : $no_cancel"
 verdict 1 "compute-workflow-illisible" bash -c 'echo "{" >"$1/.github/workflows/x.yml"; bash "$2" "$1"' _ "$work/compute-cron-borne" "$compute"
 verdict 2 "compute-usage-sans-argument" bash "$compute"
 
