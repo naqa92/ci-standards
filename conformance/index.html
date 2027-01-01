@@ -1058,7 +1058,7 @@
 <p>Deux garde-fous évitent de payer des minutes pour rien, dans tous les fichiers de <code>.github/workflows/</code> :</p>
 <ul>
 <li>chaque job local porte <code>timeout-minutes</code> : sans lui, GitHub laisse tourner un job bloqué 6 heures ;</li>
-<li>chaque workflow lancé sur <code>pull_request</code> porte <code>concurrency</code> avec <code>cancel-in-progress</code> : un nouveau commit annule le run du précédent. L'expression <code>${{ github.event_name == 'pull_request' }}</code> garde les runs de la branche par défaut.</li>
+<li>chaque workflow lancé sur <code>pull_request</code> porte <code>concurrency</code> avec <code>cancel-in-progress</code> : un nouveau commit annule le run du précédent. L'expression <code>${{ github.event_name == 'pull_request' }}</code> garde les runs de la branche par défaut. Un workflow dont chaque job règle sa propre <code>concurrency</code>, avec annulation ou file d'attente (<code>queue</code>), est admis : un déploiement avec état ne se coupe pas en cours.</li>
 </ul>
 <p>Chaque lockfile suivi par git, hors <code>fixtures/</code> et <code>node_modules/</code>, doit avoir le délai de 3 jours avant une nouvelle version dans la config de son gestionnaire. Renovate l'applique à ses PR ; ce réglage couvre les installations et les mises à jour faites à la main.</p>
 <table>
