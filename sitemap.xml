@@ -2,82 +2,82 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
          <loc>https://naqa92.github.io/ci-standards/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/argocd-diff-preview/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/build-scan-push/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/checks/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/conformance/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/developpement/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/gitops-validate/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/lint-dotnet/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/lint-go/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/lint-node/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/lint-python/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/lint-rust/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/outils-devbox/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/preset-renovate/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/publish-chart/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/release/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/secrets-scan/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/terraform-check/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/update-gitops/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
     <url>
          <loc>https://naqa92.github.io/ci-standards/version/</loc>
-         <lastmod>2026-12-30</lastmod>
+         <lastmod>2027-01-01</lastmod>
     </url>
 </urlset>

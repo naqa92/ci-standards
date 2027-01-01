@@ -935,6 +935,24 @@
         
       
       
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preset Renovate
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
       <a href="./" class="md-nav__link md-nav__link--active">
         
   
@@ -951,6 +969,47 @@
   
 
       </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table des matières">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table des matières
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#fusion-automatique" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fusion automatique
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maintenance-de-la-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance de la source
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
       
     </li>
   
@@ -1003,6 +1062,36 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table des matières
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#fusion-automatique" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fusion automatique
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#maintenance-de-la-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Maintenance de la source
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -1024,12 +1113,25 @@
 <h1 id="preset-renovate">Preset Renovate<a class="headerlink" href="#preset-renovate" title="Permanent link">#</a></h1>
 <p>Dans <code>renovate.json</code>, utiliser <code>{"extends":["github&gt;naqa92/ci-standards"]}</code>. Les règles locales qui regroupent les actions doivent exclure <code>!naqa92/ci-standards</code>.</p>
 <p>Il fixe : <code>config:recommended</code>, les commits sémantiques, le groupe <code>group:allNonMajor</code>, l'épinglage des actions par SHA avec la version en commentaire <code># vX.Y.Z</code>, des PR le lundi de 0 h à 5 h (<code>Europe/Paris</code>), un suivi de la version de Task (<code>with.version</code> de <code>go-task/setup-task</code>, par un <code>customManagers</code> sur <code>go-task/task</code>) avec une note de PR qui rappelle de mettre à jour <code>with.checksum</code> (règle <code>prBodyNotes</code>, PR à part « task » pour que l'ancien checksum ne bloque pas la PR groupée), un délai de 3 jours pour les patchs et les digests (épinglages d'actions) et de 7 jours pour les minors et majeures.</p>
-<p>Les mises à jour de <code>naqa92/ci-standards</code> ont leur propre PR au même créneau hebdomadaire, sans délai et sans fusion automatique. Elles couvrent aussi un flake de ci-standards appelé par un <code>devbox.json</code> au tag de release. Pour un correctif urgent, cocher sa case dans le Dependency Dashboard du dépôt : Renovate ouvre la PR hors créneau.</p>
+<p>Les mises à jour de <code>naqa92/ci-standards</code> ont leur propre PR au même créneau hebdomadaire, sans délai et sans fusion automatique par défaut. Elles couvrent aussi un flake de ci-standards appelé par un <code>devbox.json</code> au tag de release. Pour un correctif urgent, cocher sa case dans le Dependency Dashboard du dépôt : Renovate ouvre la PR hors créneau.</p>
+<h2 id="fusion-automatique">Fusion automatique<a class="headerlink" href="#fusion-automatique" title="Permanent link">#</a></h2>
+<p>Un dépôt dont la CI prouve ses mises à jour l'active en ajoutant le second preset, après le premier :</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="w"> </span><span class="nt">"extends"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"github&gt;naqa92/ci-standards"</span><span class="p">,</span><span class="w"> </span><span class="s2">"github&gt;naqa92/ci-standards:automerge"</span><span class="p">]</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p>Renovate fusionne alors les minors, les patchs et les digests, <code>naqa92/ci-standards</code> compris, quand tous les checks de la PR sont verts ; jamais une majeure. Une PR groupée n'est fusionnée que si toutes ses mises à jour le permettent : une règle locale <code>"automerge": false</code> retient donc tout son groupe, sauf si elle porte aussi son propre <code>groupName</code>.</p>
+<ul>
+<li>Renovate fusionne lui-même (<code>platformAutomerge: false</code>) : la fusion automatique de GitHub n'attend pas les tests quand aucune protection de branche ne les exige.</li>
+<li>Une PR n'est rebasée que sur conflit (<code>rebaseWhen: conflicted</code>), pour ne pas relancer la CI de toutes les PR à chaque fusion. Deux mises à jour fusionnées à la suite ne sont donc testées ensemble que par la CI de la branche par défaut.</li>
+<li>La fusion n'a lieu que dans le créneau du preset commun. Une CI qui finit après attend le créneau suivant.</li>
+<li>ci-standards appelé par un <code>devbox.json</code> garde une PR à part, « ci-standards-devbox », à fusionner à la main : Renovate ne met pas à jour <code>devbox.lock</code>.</li>
+<li>Un check absent ne bloque pas la fusion : ne pas l'activer sur un dépôt sans CI de PR, ni là où une fusion déploie ou publie. Un outil qui signale une alerte sans faire échouer son check ne la bloque pas non plus.</li>
+</ul>
+<h2 id="maintenance-de-la-source">Maintenance de la source<a class="headerlink" href="#maintenance-de-la-source" title="Permanent link">#</a></h2>
 <p>Le fichier <code>renovate.json</code> de la source suit les versions de jactionlint, Gitleaks, uv et Terraform téléchargées par les workflows ou leurs actions composites. Mettre à jour leurs sommes SHA-256 dans les PR proposées par Renovate, celle de Terraform aussi dans <code>nix/terraform/flake.nix</code>.</p>
 <p>Dans <code>gitops-validate.yml</code>, mettre à jour manuellement les versions dans les URL de téléchargement de kubectl, Helm, kube-linter et kubeconform, ainsi que leurs sommes SHA-256 dans la même PR.</p>
 <p>Dans <code>tests/fixtures/lint-dotnet/vuln/Fixture.csproj</code>, Renovate laisse <code>Newtonsoft.Json</code> en version <code>12.0.1</code> pour que le test vérifie la détection de la vulnérabilité par NuGetAudit. Dans <code>tests/fixtures/lint-dotnet/below-high/Fixture.csproj</code>, il laisse de même <code>NuGet.Packaging</code> et <code>System.IdentityModel.Tokens.Jwt</code>, pour que le test garde ses avis low et moderate. Ces exceptions restent locales à la source.</p>
 <p>Le délai de 3 jours sur les digests vise un tag d'action tiers déplacé vers un commit malveillant. Sa limite : avec github-tags, l'âge se mesure au <code>committedDate</code>, que l'attaquant peut antidater. Le délai ne bloque donc qu'un déplacement de tag non antidaté.</p>
-<p>Renovate lit <code>default.json</code> sur la branche par défaut. Valider le preset résolu avant toute fusion.</p>
+<p>Renovate lit <code>default.json</code> et <code>automerge.json</code> sur la branche par défaut. Valider le preset résolu avant toute fusion.</p>
 
 
 
