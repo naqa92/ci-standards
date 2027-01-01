@@ -62,18 +62,18 @@ check "une PR est rebasée hors conflit : chaque fusion relancerait la CI des au
 check "le créneau n'est plus celui du preset commun" '.schedule == ["* 0-5 * * 1"] and .updateNotScheduled == false'
 
 # Renovate fusionne une branche quand toutes ses mises à jour portent automerge (workers/repository/updates/generate.js).
-jq -c 'select(.msg == "generateBranchConfig") | .config | {(.[0].branchName): {types: (map(.updateType) | unique), automerge: all(.[]; .automerge == true)}}' \
+jq -c 'select(.msg == "generateBranchConfig") | .config | {(.[0].branchName): {types: (map(.updateType) | unique), automerge: all(.[]; .automerge == true), rebaseWhen: (map(.rebaseWhen) | unique)}}' \
   "$work/renovate.log" | jq -sS add >"$work/branches.json"
 want='{
-  "renovate/all-minor-patch": {"types": ["minor", "patch"], "automerge": true},
-  "renovate/ci-standards": {"types": ["minor"], "automerge": true},
-  "renovate/ci-standards-devbox": {"types": ["minor"], "automerge": false},
-  "renovate/example-digest-digest": {"types": ["digest"], "automerge": true},
-  "renovate/example-minor-2.x": {"types": ["major"], "automerge": false},
-  "renovate/example-patch-2.x": {"types": ["major"], "automerge": false},
-  "renovate/major-ci-standards": {"types": ["major"], "automerge": false},
-  "renovate/major-ci-standards-devbox": {"types": ["major"], "automerge": false}
+  "renovate/all-minor-patch": {"types": ["minor", "patch"], "automerge": true, "rebaseWhen": ["conflicted"]},
+  "renovate/ci-standards": {"types": ["minor"], "automerge": true, "rebaseWhen": ["conflicted"]},
+  "renovate/ci-standards-devbox": {"types": ["minor"], "automerge": false, "rebaseWhen": ["conflicted"]},
+  "renovate/example-digest-digest": {"types": ["digest"], "automerge": true, "rebaseWhen": ["conflicted"]},
+  "renovate/example-minor-2.x": {"types": ["major"], "automerge": false, "rebaseWhen": ["never"]},
+  "renovate/example-patch-2.x": {"types": ["major"], "automerge": false, "rebaseWhen": ["never"]},
+  "renovate/major-ci-standards": {"types": ["major"], "automerge": false, "rebaseWhen": ["never"]},
+  "renovate/major-ci-standards-devbox": {"types": ["major"], "automerge": false, "rebaseWhen": ["never"]}
 }'
-diff <(jq -S . <<<"$want") "$work/branches.json" >&2 || err "branches ou fusion automatique différentes de celles attendues (<)"
+diff <(jq -S . <<<"$want") "$work/branches.json" >&2 || err "branches, fusion automatique ou rebase différents de ceux attendus (<)"
 
 exit "$fail"

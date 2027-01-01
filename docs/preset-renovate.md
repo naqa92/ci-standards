@@ -17,7 +17,8 @@ Un dépôt dont la CI prouve ses mises à jour l'active en ajoutant le second pr
 Renovate fusionne alors les minors, les patchs et les digests, `naqa92/ci-standards` compris, quand tous les checks de la PR sont verts ; jamais une majeure. Une PR groupée n'est fusionnée que si toutes ses mises à jour le permettent : une règle locale `"automerge": false` retient donc tout son groupe, sauf si elle porte aussi son propre `groupName`.
 
 - Renovate fusionne lui-même (`platformAutomerge: false`) : la fusion automatique de GitHub n'attend pas les tests quand aucune protection de branche ne les exige.
-- Une PR n'est rebasée que sur conflit (`rebaseWhen: conflicted`), pour ne pas relancer la CI de toutes les PR à chaque fusion. Deux mises à jour fusionnées à la suite ne sont donc testées ensemble que par la CI de la branche par défaut.
+- Une PR non majeure n'est rebasée que sur conflit (`rebaseWhen: conflicted`), pour ne pas relancer la CI de toutes les PR à chaque fusion. Deux mises à jour fusionnées à la suite ne sont donc testées ensemble que par la CI de la branche par défaut.
+- Une PR majeure n'est jamais rebasée ni mise à jour seule (`rebaseWhen: never`) : sans cela, chaque fusion qui touche le même lockfile relancerait sa CI. Cocher sa case de rebase pour la mettre à jour avant de la fusionner.
 - La fusion n'a lieu que dans le créneau du preset commun. Une CI qui finit après attend le créneau suivant.
 - ci-standards appelé par un `devbox.json` garde une PR à part, « ci-standards-devbox », à fusionner à la main : Renovate ne met pas à jour `devbox.lock`.
 - Un check absent ne bloque pas la fusion : ne pas l'activer sur un dépôt sans CI de PR, ni là où une fusion déploie ou publie. Un outil qui signale une alerte sans faire échouer son check ne la bloque pas non plus.
